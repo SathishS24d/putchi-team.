@@ -157,11 +157,11 @@ function domainOf(w: string) { return String(w || "").replace(/^https?:\/\//, ""
 async function siteSnap(website: string) {
   const d = domainOf(website); if (!d) return null;
   let all: any[] = [];
-  for (let p = 1; p <= 2; p++) {
-    try { const r = await fetch(`https://${d}/products.json?limit=250&page=${p}`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; PutchiMarketWatch/1.0)" }, signal: AbortSignal.timeout(20000) }); if (!r.ok) break; const j = await r.json(); const ps = j.products || []; all = all.concat(ps); if (ps.length < 250) break; } catch (_) { break; }
+  for (let p = 1; p <= 8; p++) {
+    try { const r = await fetch(`https://${d}/products.json?limit=250&page=${p}`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; PutchiMarketWatch/1.0)" }, signal: AbortSignal.timeout(12000) }); if (!r.ok) break; const j = await r.json(); const ps = j.products || []; all = all.concat(ps); if (ps.length < 250) break; } catch (_) { break; }
   }
   if (!all.length) return { error: "Product list not public (not a Shopify store, or blocked)" };
-  const items = all.map((p: any) => { const v = (p.variants || [])[0] || {}; const price = Number(v.price) || null, cmp = Number(v.compare_at_price) || null; return { id: p.id, title: p.title, type: p.product_type, created: p.published_at || p.created_at, price, mrp: cmp && price && cmp > price ? cmp : null, url: `https://${d}/products/${p.handle}`, image: p.images?.[0]?.src || null }; });
+  const items = all.map((p: any) => { const v = (p.variants || [])[0] || {}; const price = Number(v.price) || null, cmp = Number(v.compare_at_price) || null; return { id: p.id, title: p.title, type: p.product_type, created: p.created_at || p.published_at, price, mrp: cmp && price && cmp > price ? cmp : null, url: `https://${d}/products/${p.handle}`, image: p.images?.[0]?.src || null }; });
   const prices = items.map((x) => x.price).filter(Boolean) as number[];
   const disc = items.filter((x) => x.mrp);
   const new7 = items.filter((x) => x.created && Date.now() - new Date(x.created).getTime() < 7 * 864e5);
