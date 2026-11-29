@@ -4009,7 +4009,7 @@ async function loadSocial(){
     q(sb.from('app_settings').select('key,value').in('key',['social_playbook','social_notes','social_hashtags'])),
     q(sb.from('social_reports').select('*').eq('kind','trend').order('id',{ascending:false}).limit(80)),
     q(sb.from('social_reports').select('id,report,created_at').eq('kind','comments_inbox').order('id',{ascending:false}).limit(1))]);
-  S.socA=r[0];S.socP=r[1];S.socF=r[2];S.socDly=r[3];S.socQ=r[4];S.socR=r[5];S.socG=r[6];S.socRep=r[7];const kv={};(r[8]||[]).forEach(function(x){kv[x.key]=x.value});S.socPB=kv.social_playbook||'';S.socNotes=kv.social_notes||'';S.socTags=kv.social_hashtags||'';S.socTr=r[9]||[];S.socInbox=(r[10]||[])[0]||null;
+  S.socA=r[0];S.socP=r[1];S.socF=r[2];S.socDly=r[3];S.socQ=r[4];S.socR=r[5];(S.socR||[]).forEach(function(x){if(x.generating&&Date.now()-new Date(x.updated_at).getTime()>6*60000){x.generating=false;x.error=x.error||'This took too long and stopped. Tap the button again to retry.'}});S.socG=r[6];S.socRep=r[7];const kv={};(r[8]||[]).forEach(function(x){kv[x.key]=x.value});S.socPB=kv.social_playbook||'';S.socNotes=kv.social_notes||'';S.socTags=kv.social_hashtags||'';S.socTr=r[9]||[];S.socInbox=(r[10]||[])[0]||null;
   try{S.socReady=await socHub({action:'ready'})}catch(e){S.socReady=S.socReady||{}}
   socPoll()}
 function socBusy(){return (S.socRevUntil&&S.socRevUntil>Date.now())||(S.socCmUntil&&S.socCmUntil>Date.now())||(S.socTrUntil&&S.socTrUntil>Date.now())||(S.socRep||[]).some(function(x){return x.status==='working'&&Date.now()-new Date(x.created_at).getTime()<15*60000})||(S.socR||[]).some(function(x){return x.generating})||(S.socG||[]).some(function(x){return x.planning})||(S.socQ||[]).some(function(x){return x.status==='publishing'})}
