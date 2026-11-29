@@ -1,4 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { IGK } from "./igkit.js";
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 
 // deno-lint-ignore-file no-explicit-any
@@ -547,8 +548,8 @@ async function doIdeas(rid: number, b: any, uid: string | null) {
     let goal = ""; if (b.goal_id) { const { data: g } = await admin.from("social_goals").select("*").eq("id", b.goal_id).maybeSingle(); if (g?.plan) goal = "GOAL PLAN FORMATS TO FOLLOW: " + JSON.stringify({ formats: g.plan.formats, series: g.plan.series }).slice(0, 5000); }
     const { data: have } = await admin.from("social_reels").select("title").order("id", { ascending: false }).limit(80);
     const n = Math.min(Math.max(Number(b.count) || 8, 3), 15);
-    const out = await ai({ effort: "medium", web: b.trends !== false, instructions: `You are a viral short-form video strategist for Indian D2C brands. ${b.trends !== false ? "First search the web for what is trending RIGHT NOW on Instagram Reels in India (audio, formats, festivals, moments in the next 2-3 weeks, mom/parenting/fashion trends) and use real current trends. Put the trend name in trend_ref (or 'evergreen')." : "Use evergreen ideas; trend_ref='evergreen'."} Every idea must be filmable by a small team in Chennai with phones, original (not reposted), and engineered for sends. Hooks must be the exact words spoken/shown in the first 2 seconds.\n${PLAYBOOK}`, input: `${await brandCtx()}\n${goal}\nTheir best/outlier posts so far: ${JSON.stringify(best).slice(0, 8000)}\nAvoid repeating: ${(have || []).map((x: any) => x.title).join(" | ").slice(0, 3000)}\n${b.pillar ? "Content pillar to focus on: " + b.pillar + "\n" : ""}${b.notes ? "Team notes: " + b.notes + "\n" : ""}Give ${n} reel ideas.`, schema: { name: "ideas", schema: S({ ideas: arr(IDEA) }) } });
-    const ideas = JSON.parse(out).ideas || [];
+    const out = await ai({ effort: "medium", web: b.trends !== false || !!b.url, instructions: `You are a viral short-form video strategist for Indian D2C brands. ${b.trends !== false ? "First search the web for what is trending RIGHT NOW on Instagram Reels in India (audio, formats, festivals, moments in the next 2-3 weeks, mom/parenting/fashion trends) and use real current trends. Put the trend name in trend_ref (or 'evergreen')." : "Use evergreen ideas; trend_ref='evergreen'."} Every idea must be filmable by a small team in Chennai with phones, original (not reposted), and engineered for sends. Hooks must be the exact words spoken/shown in the first 2 seconds.\n${PLAYBOOK}`, input: `${await brandCtx()}\n${goal}\nTheir best/outlier posts so far: ${JSON.stringify(best).slice(0, 8000)}\nAvoid repeating: ${(have || []).map((x: any) => x.title).join(" | ").slice(0, 3000)}\n${b.pillar ? "Content pillar to focus on: " + b.pillar + "\n" : ""}${b.url ? "SOURCE LINK (open it with web search and use its content): " + b.url + "\n" : ""}${b.notes ? "Team notes: " + String(b.notes).slice(0, 9000) + "\n" : ""}Give ${n} reel ideas.`, schema: { name: "ideas", schema: S({ ideas: arr(IDEA) }) } });
+    const ideas = IGK.humanizeDeep(JSON.parse(out).ideas || []);
     const rows = ideas.map((x: any, i: number) => ({ title: x.title, pillar: x.pillar, format: x.format, status: "idea", source: b.source || "ai", idea: x, goal_id: b.goal_id || null, created_by: uid, due_date: b.dates?.[i] || null }));
     const { data: ins } = rows.length ? await admin.from("social_reels").insert(rows).select("id") : { data: [] } as any;
     await admin.from("social_reports").update({ status: "ready", report: { ids: (ins || []).map((x: any) => x.id), count: rows.length } }).eq("id", rid);
@@ -575,8 +576,10 @@ async function scoreReel(text: string) {
 async function doScript(id: number, notes?: string) {
   try {
     const { data: r } = await admin.from("social_reels").select("*").eq("id", id).single();
-    const out = await ai({ effort: "medium", instructions: `You are an award-winning short-form video director and copywriter. Turn the idea into a complete, ready-to-shoot production pack for a phone shoot. Write 10 different hook options (types: curiosity gap, bold claim, relatable pain, pattern interrupt visual, POV, question, number/list, mistake warning, before/after reveal, Tamil-English mix) and choose the best index. Beats must be second-by-second with exact spoken lines (natural Indian English; add Tamil phrases only where it helps relatability), on-screen text and shot type. Caption: first line = hook + keyword, ≤ 2,000 chars, 3-5 hashtags in the hashtags field only (not inside caption). Include a send-trigger CTA. Health topics: keep general, no medical claims. compliance = any claim/music-rights risks.\n${PLAYBOOK}`, input: `${await brandCtx()}\nIDEA: ${JSON.stringify({ title: r.title, format: r.format, pillar: r.pillar, ...r.idea })}\n${notes || r.notes ? "Team notes: " + (notes || r.notes) : ""}`, schema: { name: "script", schema: SCRIPT } });
-    const sc = JSON.parse(out);
+    const out = await ai({ effort: "medium", instructions: `You are an award-winning short-form video director and copywriter. Turn the idea into a complete, ready-to-shoot production pack for a phone shoot. Write 10 different hook options (types: curiosity gap, bold claim, relatable pain, pattern interrupt visual, POV, question, number/list, mistake warning, before/after reveal, Tamil-English mix) and choose the best index. Beats must be second-by-second with exact spoken lines (natural Indian English; add Tamil phrases only where it helps relatability), on-screen text and shot type. Caption: first line = hook + keyword, ≤ 2,000 chars, 3-5 hashtags in the hashtags field only (not inside caption). Include a send-trigger CTA. Health topics: keep general, no medical claims. compliance = any claim/music-rights risks.\nHOOK FORMULAS (build the 10 hooks from these; put the formula name in "type"): ${IGK.hooks.map((h: any) => h.name + ": " + h.template).join(" | ")}\nHOOK RULES: ${IGK.rules.join(" ")} A strong hook is 5-12 words, has a number or a name, something at stake, the payload in the first 3 words, and speaks to the viewer. Never open with a greeting, "stop scrolling" or "in this video".\n${PLAYBOOK}`, input: `${await brandCtx()}\nIDEA: ${JSON.stringify({ title: r.title, format: r.format, pillar: r.pillar, ...r.idea })}\n${notes || r.notes ? "Team notes: " + (notes || r.notes) : ""}`, schema: { name: "script", schema: SCRIPT } });
+    const sc = IGK.humanizeDeep(JSON.parse(out));
+    sc.hooks = (sc.hooks || []).map((h: any) => { const k = IGK.hookScore(h.spoken || ""); return { ...h, hook_score: k.score, hook_verdict: k.verdict, formula: k.formula?.name || null, weakest: k.weakest }; });
+    if (sc.hooks.length) { let bi = 0; sc.hooks.forEach((h: any, i: number) => { if (h.hook_score > sc.hooks[bi].hook_score) bi = i; }); const ai0 = sc.hooks[sc.best_hook || 0]; if (!ai0 || ai0.hook_score < sc.hooks[bi].hook_score - 8) sc.best_hook = bi; }
     let score = null; try { score = await scoreReel(JSON.stringify({ idea: r.idea, script: sc })); } catch (_) { /* */ }
     await admin.from("social_reels").update({ script: sc, score, status: ["idea", "scripted"].includes(r.status) ? "scripted" : r.status, generating: false, error: null, updated_at: now() }).eq("id", id);
   } catch (e) { await admin.from("social_reels").update({ generating: false, error: String((e as Error).message).slice(0, 400) }).eq("id", id); }
@@ -660,7 +663,7 @@ async function reviewPost(postId: number) {
     input: `${await brandCtx()}\n\nPOST: ${JSON.stringify({ caption: (p.caption || p.title || "").slice(0, 1500), url: p.url, type: p.product_type || p.media_type })}\nTHIS POST METRICS: ${JSON.stringify(mine)}\nACCOUNT USUAL (median, same format, last 120 days): ${JSON.stringify(base)}\nViews vs usual: ${xMed ?? "unknown"}x\nFollowers: ${acc.followers}. Followers most online: ${online}.\nTOP RECENT POSTS FOR CONTRAST: ${JSON.stringify(tops)}`,
     schema: { name: "review", schema: REVIEW },
   });
-  const rev = JSON.parse(out); rev.metrics = mine; rev.usual = base; rev.x_usual = xMed; rev.at = now();
+  const rev = IGK.humanizeDeep(JSON.parse(out)); rev.metrics = mine; rev.usual = base; rev.x_usual = xMed; rev.at = now();
   await admin.from("social_posts").update({ review: rev, reviewed_at: now() }).eq("id", postId);
   return rev;
 }
@@ -727,6 +730,7 @@ async function manager3() {
   const { data: sched } = await admin.from("social_queue").select("id,title,scheduled_at").eq("status", "scheduled").gte("scheduled_at", new Date(today + "T00:00:00+05:30").toISOString()).lt("scheduled_at", new Date(istDay(-1) + "T00:00:00+05:30").toISOString());
   const brief = { date: today, reviewed: (fresh || []).map((p: any) => ({ id: p.id, title: (p.title || "").slice(0, 80), verdict: p.review.verdict, one_line: p.review.one_line, bottleneck: p.review.bottleneck })), today_reels: (todays || []).map((r: any) => ({ id: r.id, title: r.title, status: r.status })), today_posts: (sched || []).map((q: any) => ({ id: q.id, title: q.title, at: q.scheduled_at })), new_ideas: created.length, pipeline_next_7_days: have + created.length, target_per_week: perWeek, playbook_focus: pb?.biggest_problem_now || null };
   await admin.from("social_reports").insert({ kind: "brief", status: "ready", report: brief });
+  await selfCall({ action: "comments" }); await selfCall({ action: "stories" });
   const parts: string[] = [];
   if (brief.reviewed.length) parts.push(`Reviewed ${brief.reviewed.length} reel(s): ` + brief.reviewed.slice(0, 2).map((r: any) => `"${r.title.slice(0, 30)}" ${r.verdict}`).join(", "));
   if (brief.today_reels.length) parts.push(`${brief.today_reels.length} reel(s) to shoot/finish today`);
@@ -735,6 +739,123 @@ async function manager3() {
   if (pb?.biggest_problem_now) parts.push(`Focus: ${pb.biggest_problem_now}`);
   if (parts.length) await notifySocial("🧑‍💼 Your social media manager", parts.join(" · "), "brief");
   return brief;
+}
+// ---------- TRENDING TOPICS ----------
+async function trendTag(tag: string, platforms: string[]) {
+  const t = String(tag).replace(/^#/, "").trim().toLowerCase(); if (!t) return;
+  const out: any = { tag: t, at: now(), platforms, posts: [], source: "web" };
+  // 1) Instagram hashtag API (works when the Meta app has hashtag access)
+  if (platforms.includes("instagram")) {
+    try {
+      const { data: acc } = await admin.from("social_accounts").select("*").eq("platform", "instagram").limit(1).maybeSingle();
+      if (acc) {
+        const tk = await tokenOf(acc);
+        const h = await gget("ig_hashtag_search", { user_id: acc.external_id, q: t }, tk.token);
+        const hid = h.data?.[0]?.id;
+        if (hid) {
+          const f = "id,caption,media_type,permalink,like_count,comments_count,timestamp";
+          const [top, rec] = await Promise.all([gget(`${hid}/top_media`, { user_id: acc.external_id, fields: f, limit: 30 }, tk.token).catch(() => ({ data: [] })), gget(`${hid}/recent_media`, { user_id: acc.external_id, fields: f, limit: 30 }, tk.token).catch(() => ({ data: [] }))]);
+          const seen = new Set(); const all = [...(top.data || []), ...(rec.data || [])].filter((m: any) => { if (seen.has(m.id)) return false; seen.add(m.id); return true; });
+          out.posts = all.map((m: any) => ({ platform: "instagram", url: m.permalink, title: String(m.caption || "").split("\n")[0].slice(0, 140), likes: m.like_count ?? null, comments: m.comments_count ?? null, date: m.timestamp, type: m.media_type }));
+          if (out.posts.length) out.source = "instagram";
+        }
+      }
+    } catch (e) { out.ig_note = String((e as Error).message).slice(0, 160); }
+  }
+  // 2) AI reads the posts (or searches the web) and turns them into topics and Putchi angles
+  const TR = S({ summary: str, momentum: { type: "string", enum: ["rising", "steady", "cooling", "unknown"] }, topics: arr(S({ topic: str, why: str, putchi_idea: str })), posts: arr(S({ url: str, creator: str, title: str, date: str, why: str })), creators: arr(S({ handle: str, why: str })) });
+  const web = out.source !== "instagram";
+  const res = await ai({ effort: "low", web, instructions: `You track what is taking off for the hashtag #${t} in India for a maternity / new-mom fashion brand. ${web ? "Search the web (Instagram, YouTube, news, Google Trends) for what is being posted under this hashtag or topic in the last 30 days. Only include post and creator links you actually found; never invent URLs. If you find none, return empty lists." : "Use ONLY the posts given; do not add others. For posts/creators echo URLs from the data (creator may be unknown)."} Topics = the 3-6 themes getting the most attention, each with one concrete reel idea for The Putchi. Skip anything off-topic for mothers/parenting/fashion.`, input: `${await brandCtx()}\nHASHTAG: #${t}\n${web ? "" : "POSTS: " + JSON.stringify(out.posts.slice(0, 40)).slice(0, 20000)}`, schema: { name: "trend", schema: TR } });
+  const j = IGK.humanizeDeep(JSON.parse(res)); Object.assign(out, { summary: j.summary, momentum: j.momentum, topics: j.topics, creators: j.creators });
+  if (web) out.posts = (j.posts || []).filter((p: any) => /^https?:\/\//.test(p.url)).map((p: any) => ({ platform: /youtu/.test(p.url) ? "youtube" : /instagram/.test(p.url) ? "instagram" : "web", url: p.url, title: p.title, creator: p.creator, date: p.date, why: p.why }));
+  await admin.from("social_reports").insert({ kind: "trend", status: "ready", report: out });
+}
+async function trendsAll() {
+  let tags: any[] = []; try { tags = JSON.parse(await setting("social_hashtags", "[]")); } catch (_) { tags = []; }
+  for (const x of tags.filter((x: any) => x.active !== false)) await selfCall({ action: "trend_tag", tag: x.tag, platforms: x.platforms || ["instagram"] });
+}
+async function doResearch(id: number) {
+  try {
+    const { data: r } = await admin.from("social_reels").select("*").eq("id", id).single();
+    const RS = S({ competitors: arr(S({ url: str, creator: str, why: str })), questions: arr(str), keywords: arr(str), hooks: arr(str), inspiration: arr(S({ url: str, note: str })) });
+    const out = await ai({ effort: "medium", web: true, instructions: "You research one short-video idea for an Indian maternity/new-mom fashion brand. Search the web and Instagram/YouTube for: competitor or creator posts on the same topic (real URLs you found only), the questions mothers actually ask about it, search keywords, and 8 scroll-stopping hook lines. inspiration = useful articles or posts. Never invent URLs; return empty lists if none found.", input: `${await brandCtx()}\nIDEA: ${JSON.stringify({ title: r.title, format: r.format, hook: r.idea?.hook, concept: r.idea?.concept })}`, schema: { name: "research", schema: RS } });
+    const j = IGK.humanizeDeep(JSON.parse(out)); const cur = r.research || {};
+    const merge = (a: any[] = [], b: any[] = [], key?: string) => { const seen = new Set(a.map((x: any) => key ? x[key] : x)); return a.concat(b.filter((x: any) => !seen.has(key ? x[key] : x))); };
+    const research = { links: merge(cur.links, (j.inspiration || []).filter((x: any) => /^https?:/.test(x.url)), "url"), competitors: merge(cur.competitors, (j.competitors || []).filter((x: any) => /^https?:/.test(x.url)), "url"), questions: merge(cur.questions, j.questions), keywords: merge(cur.keywords, j.keywords), hooks: merge(cur.hooks, j.hooks), ai_at: now() };
+    await admin.from("social_reels").update({ research, generating: false, error: null, updated_at: now() }).eq("id", id);
+  } catch (e) { await admin.from("social_reels").update({ generating: false, error: String((e as Error).message).slice(0, 400) }).eq("id", id); }
+}
+// ---------- COMMUNITY: comments inbox, stories, profile, outreach comments, carousels (from instagram-agent-skill, MIT) ----------
+async function inboxRow() { const { data } = await admin.from("social_reports").select("id,report").eq("kind", "comments_inbox").order("id", { ascending: false }).limit(1).maybeSingle(); return data; }
+async function saveInbox(row: any, items: any[]) { const report = { items, at: now() }; if (row?.id) await admin.from("social_reports").update({ report }).eq("id", row.id); else await admin.from("social_reports").insert({ kind: "comments_inbox", status: "ready", report }); }
+async function commentsSync() {
+  const { data: acc } = await admin.from("social_accounts").select("*").eq("platform", "instagram").limit(1).maybeSingle(); if (!acc) return { error: "Instagram is not connected" };
+  const tk = await tokenOf(acc); const since = new Date(Date.now() - 21 * 864e5).toISOString();
+  const { data: posts } = await admin.from("social_posts").select("id,post_id,title,url,thumb,posted_at").eq("account_id", acc.id).gte("posted_at", since).order("posted_at", { ascending: false }).limit(15);
+  const row = await inboxRow(); const items: any[] = row?.report?.items || []; const byId: any = {}; items.forEach((x: any) => byId[x.id] = x); let err = "";
+  for (const p of posts || []) {
+    try {
+      const r = await gget(`${p.post_id}/comments`, { fields: "id,text,username,timestamp,like_count,replies{id,username,text,timestamp}", limit: 50 }, tk.token);
+      for (const c of r.data || []) {
+        if (String(c.username || "").toLowerCase() === String(acc.handle || "").toLowerCase()) continue;
+        const mine = (c.replies?.data || []).some((x: any) => String(x.username || "").toLowerCase() === String(acc.handle || "").toLowerCase());
+        const ex = byId[c.id];
+        if (ex) { ex.like_count = c.like_count || 0; if (mine && ex.status !== "sent") ex.status = "done"; continue; }
+        byId[c.id] = { id: c.id, post_id: p.id, post_title: (p.title || "").slice(0, 80), post_url: p.url, thumb: p.thumb, username: c.username, text: c.text, ts: c.timestamp, like_count: c.like_count || 0, status: mine ? "done" : "new" };
+      }
+    } catch (e) { err = String((e as Error).message).slice(0, 200); }
+  }
+  const cutoff = Date.now() - 30 * 864e5;
+  const list = Object.values(byId).filter((x: any) => new Date(x.ts).getTime() > cutoff).sort((a: any, b: any) => new Date(b.ts).getTime() - new Date(a.ts).getTime()).slice(0, 400);
+  await saveInbox(row, list as any[]);
+  return { ok: true, count: list.length, error: err || undefined };
+}
+async function commentsTriage() {
+  const row = await inboxRow(); if (!row) return; const items: any[] = row.report?.items || [];
+  const todo = items.filter((x) => x.status === "new").slice(0, 60); if (!todo.length) return;
+  const TRI = S({ items: arr(S({ id: str, bucket: { type: "string", enum: ["KEYWORD", "LEAD", "SUBSTANCE", "QUESTION", "SUPPORT", "NOISE"] }, reply: str, reel_worthy: { type: "boolean" }, note: str })) });
+  const out = await ai({ effort: "low", instructions: `You handle the comments under The Putchi's own Instagram posts. Sort each comment into one bucket: KEYWORD (they commented the word we asked for), LEAD (describes a problem we solve or asks to buy: size, price, availability, delivery), SUBSTANCE (adds info, disagrees, extends), QUESTION (a question many people have), SUPPORT (emoji, praise, a tag), NOISE (spam, pitch, bad faith). Then write the reply. Rules: answer the actual question in the reply; never send them to DMs for an answer they could have in public; use their name once at the start without an exclamation mark; match their length (a 4-word comment gets 3-8 words back); to a critic concede the true part first then hold the line; to a hater or NOISE write an empty reply; to a LEAD answer fully, then one short sentence offering help (e.g. 'DM us your size and we will check it for you'). Never invent prices, stock or delivery dates: if unknown, say we will check. Warm, mom-to-mom, natural Indian English; Tamil only if they wrote in Tamil. reel_worthy = true when a QUESTION is one many people have and deserves a reply Reel. note = one short line on why.`, input: (await brandCtx()) + "\nCOMMENTS: " + JSON.stringify(todo.map((x) => ({ id: x.id, on_post: x.post_title, username: x.username, text: x.text, likes: x.like_count }))).slice(0, 30000), schema: { name: "triage", schema: TRI } });
+  const res = IGK.humanizeDeep(JSON.parse(out).items || []); const m: any = {}; res.forEach((x: any) => m[x.id] = x);
+  const fresh = await inboxRow(); const list: any[] = fresh?.report?.items || items;
+  list.forEach((x) => { const t = m[x.id]; if (t && x.status === "new") { x.bucket = t.bucket; x.draft = t.reply; x.reel_worthy = !!t.reel_worthy; x.note = t.note; x.status = t.bucket === "NOISE" ? "noise" : "drafted"; } });
+  await saveInbox(fresh, list);
+}
+async function commentsAll() { const r = await commentsSync(); if (!(r as any).error || (r as any).count) await commentsTriage(); }
+async function planStories() {
+  const today = istDay(0);
+  const { data: reels } = await admin.from("social_reels").select("title,status,due_date,idea").in("status", ["scripted", "approved", "filming", "filmed", "editing", "ready", "scheduled"]).order("due_date").limit(5);
+  const { data: recent } = await admin.from("social_posts").select("title,posted_at,views,likes,comments").order("posted_at", { ascending: false }).limit(3);
+  const ST = S({ theme: str, frames: arr(S({ n: num, visual: str, on_screen: str, say: str, sticker: { type: "string", enum: ["none", "poll", "question box", "quiz", "slider", "link", "countdown", "add yours"] }, sticker_text: str })), after: str });
+  const out = await ai({ effort: "low", instructions: `Plan today's Instagram Stories for The Putchi. Stories are for followers: depth, not reach. 3 to 7 frames. Shape: 1 THE OPEN (something happening today, with a face or a hand in it), 2-3 THE MIDDLE (process, result, a customer moment, behind the scenes at the Chennai store), 4 THE ASK (exactly one sticker: poll for volume, question box to harvest the audience's words, quiz to fix a misconception, link if there is somewhere real to go, countdown for a launch), 5 THE CLOSE (the answer, outcome or tomorrow's setup). Put the ask at frame 4, not 7. One idea per frame, short on-screen text, talk to one person ("you"). Never just repost a feed post with no comment. Sell on stories: context, offer, proof. after = what to do with the replies (reply to everyone who answered; they act first, then we reply).`, input: `${await brandCtx()}\nTODAY: ${today}\nCONTENT IN PROGRESS: ${JSON.stringify(reels || [])}\nLATEST POSTS: ${JSON.stringify(recent || [])}`, schema: { name: "stories", schema: ST } });
+  const j = IGK.humanizeDeep(JSON.parse(out)); j.date = today;
+  await admin.from("social_reports").insert({ kind: "stories", status: "ready", report: j });
+}
+const RUBRIC = [["name_field", 12, "Name field (30 chars, the bold line) carries the name plus searchable words for what they do"], ["bio_first_line", 12, "Bio line one names who it is for and what changes for them, in their words"], ["bio_body", 8, "Rest of the 150 chars carries one proof or one specific offer, as sentences"], ["pinned_three", 10, "Three pinned posts doing three jobs: best proof, clearest offer, best introduction"], ["link", 8, "One destination that matches what the bio promised"], ["highlights", 8, "4-6 highlights named for buyer questions: Sizes, Reviews, How to order, Store, Offers"], ["grid_legibility", 8, "First nine covers legible at thumbnail size and say what the account is about"], ["photo", 6, "Profile photo legible at 40px"], ["handle", 6, "Readable, sayable, same handle on other platforms"], ["category_contact", 6, "Professional account, matching category, working contact buttons"], ["recent_activity", 10, "Posted in the last 7 days and replied to comments on the latest post"], ["story_presence", 6, "A story up most days"]];
+async function profileAudit() {
+  const { data: acc } = await admin.from("social_accounts").select("*").eq("platform", "instagram").limit(1).maybeSingle(); if (!acc) throw new Error("Instagram is not connected");
+  const { data: posts } = await admin.from("social_posts").select("title,caption,posted_at,product_type,views").eq("account_id", acc.id).order("posted_at", { ascending: false }).limit(12);
+  const inbox = await inboxRow(); const unanswered = (inbox?.report?.items || []).filter((x: any) => ["new", "drafted"].includes(x.status)).length;
+  const days = posts?.[0] ? Math.round((Date.now() - new Date(posts[0].posted_at).getTime()) / 864e5) : null;
+  const PA = S({ items: arr(S({ id: str, score: { type: ["number", "null"] }, why: str, fix: str })), rewrites: S({ name_field: str, bio: str, link: str, highlights: arr(str), pinned_three: arr(str) }), summary: str });
+  const out = await ai({ effort: "medium", images: acc.avatar ? [acc.avatar] : [], instructions: `Score The Putchi's Instagram profile against this 12-part rubric (points in brackets). Be honest: most first-pass profiles land in the 30s and 40s. Score each item 0..max using only the data given (the profile photo is attached if available). If an item cannot be judged from the data (pinned posts, highlights, grid covers, story presence, contact buttons), set score null and say what to check by hand. fix = the exact change, fix-first order. Rewrites: name_field max 30 characters with searchable words (e.g. 'The Putchi | Maternity & Feeding Wear'); bio max 150 characters, line 1 says who it is for and what changes for them, then one proof or offer, as sentences. RUBRIC: ${RUBRIC.map((r) => r[0] + " [" + r[1] + "]: " + r[2]).join(" | ")}`, input: `${await brandCtx()}\nPROFILE: ${JSON.stringify({ name: acc.name, handle: acc.handle, bio: acc.meta?.bio, website: acc.meta?.website, followers: acc.followers, media_count: acc.meta?.media_count, days_since_last_post: days, unanswered_comments: unanswered, recent_posts: (posts || []).map((p: any) => ({ when: String(p.posted_at).slice(0, 10), type: p.product_type, caption: (p.caption || p.title || "").slice(0, 120) })) })}`, schema: { name: "profile", schema: PA } });
+  const j = IGK.humanizeDeep(JSON.parse(out)); const max: any = {}; RUBRIC.forEach((r) => max[r[0]] = r[1]);
+  j.items = (j.items || []).map((x: any) => ({ ...x, max: max[x.id] || 0, score: x.score == null ? null : Math.max(0, Math.min(max[x.id] || 0, Math.round(x.score))) }));
+  const known = j.items.filter((x: any) => x.score != null); j.total = known.reduce((t: number, x: any) => t + x.score, 0); j.known_max = known.reduce((t: number, x: any) => t + x.max, 0);
+  await admin.from("social_reports").insert({ kind: "profile", status: "ready", report: j });
+}
+async function writeComment(b: any) {
+  const CM = S({ options: arr(S({ type: str, text: str })) });
+  const out = await ai({ effort: "low", instructions: "Write 3 comments The Putchi's account could leave on someone else's Instagram post, each a different type (add a specific detail or tip, share a short real experience, ask one sharp question, respectfully add a different angle, a specific compliment that names what worked). Read like a person with an opinion, not a bot: specific to this post, 1-2 sentences, no emoji spam, no '🔥🔥🔥', never promote our products or ask them to check our page.", input: `${await brandCtx()}\nPOST: ${JSON.stringify({ url: b.url, creator: b.creator, text: b.title })}`, schema: { name: "comments", schema: CM } });
+  return IGK.humanizeDeep(JSON.parse(out)).options;
+}
+async function doCarousel(id: number) {
+  try {
+    const { data: r } = await admin.from("social_reels").select("*").eq("id", id).single();
+    const CA = S({ cover: str, slides: arr(S({ n: num, headline: str, body: str })), recap: str, caption: str, alt_text: str });
+    const out = await ai({ effort: "medium", instructions: "Turn this idea into an Instagram carousel (1080x1350). The cover is 80% of the result: six words, big, a promise or a tension. 6-9 slides, numbered (3/8), no slide over 25 words, one idea per slide, the last content slide is a recap people screenshot and send. Caption first line = hook + keyword, one ask, 3-5 hashtags at the end. alt_text for the cover.", input: `${await brandCtx()}\nIDEA: ${JSON.stringify({ title: r.title, idea: r.idea, draft: r.draft })}`, schema: { name: "carousel", schema: CA } });
+    const c = IGK.humanizeDeep(JSON.parse(out));
+    await admin.from("social_reels").update({ draft: { ...(r.draft || {}), carousel: c }, generating: false, error: null, updated_at: now() }).eq("id", id);
+  } catch (e) { await admin.from("social_reels").update({ generating: false, error: String((e as Error).message).slice(0, 400) }).eq("id", id); }
 }
 // ---------- GOALS / AUTOPILOT ----------
 function goalMath(g: any, acc: any, per: any) {
@@ -803,6 +924,8 @@ async function autopilot() {
     await notifySocial("📊 Weekly goal check", `${g.title || "Goal"}: ${m.current.toLocaleString("en-IN")} / ${m.target.toLocaleString("en-IN")}. Need ${m.needed_per_week.toLocaleString("en-IN")} a week; ${m.behind_by ? "behind plan by " + m.behind_by.toLocaleString("en-IN") : "on plan"}.`, "g" + g.id);
   }
   await selfCall({ action: "diagnose" });
+  await selfCall({ action: "trends" });
+  await selfCall({ action: "profile_audit" });
 }
 
 // ---------- HTTP ----------
@@ -843,7 +966,7 @@ Deno.serve(async (req) => {
     if (act === "script") { const id = Number(b.reel_id); await admin.from("social_reels").update({ generating: true, error: null, notes: b.notes ?? undefined }).eq("id", id); bg(doScript(id, b.notes)); return J({ ok: true }); }
     if (act === "score") { const id = Number(b.reel_id); const { data: r } = await admin.from("social_reels").select("*").eq("id", id).single(); const s = await scoreReel(JSON.stringify({ idea: r.idea, script: r.script, notes: b.text || r.notes })); await admin.from("social_reels").update({ score: s, updated_at: now() }).eq("id", id); return J({ ok: true, score: s }); }
     if (act === "score_text") { return J({ ok: true, score: await scoreReel(String(b.text || "")) }); }
-    if (act === "caption") { const out = await ai({ instructions: `Write a scroll-stopping caption for this post. First line = hook + main keyword (≤125 chars). Natural Indian English, warm, mom-to-mom tone. End with a send/save CTA. Give 3-5 specific hashtags separately. ${PLAYBOOK}`, input: (await brandCtx()) + "\nPOST: " + String(b.text || "").slice(0, 3000), schema: { name: "cap", schema: S({ caption: str, hashtags: arr(str), first_comment: str }) } }); return J({ ok: true, ...JSON.parse(out) }); }
+    if (act === "caption") { const out = await ai({ instructions: `Write a scroll-stopping caption for this post. First line = hook + main keyword (≤125 chars). Natural Indian English, warm, mom-to-mom tone. End with a send/save CTA. Give 3-5 specific hashtags separately. ${PLAYBOOK}`, input: (await brandCtx()) + "\nPOST: " + String(b.text || "").slice(0, 3000), schema: { name: "cap", schema: S({ caption: str, hashtags: arr(str), first_comment: str }) } }); return J({ ok: true, ...IGK.humanizeDeep(JSON.parse(out)) }); }
     if (act === "plan") { const id = Number(b.goal_id); await admin.from("social_goals").update({ planning: true, error: null }).eq("id", id); bg(doPlan(id, b.ideas !== false)); return J({ ok: true }); }
     if (act === "goal_math") { const { data: g } = await admin.from("social_goals").select("*").eq("id", Number(b.goal_id)).single(); const { data: acc } = g.account_id ? await admin.from("social_accounts").select("*").eq("id", g.account_id).single() : { data: null } as any; const per = (await perfData(30)).find((p) => p.id === g.account_id); return J({ ok: true, math: goalMath(g, acc, per) }); }
     if (act === "autopilot") { if (cron) { bg(autopilot()); return J({ ok: true }); } const id = Number(b.goal_id); const { data: g } = await admin.from("social_goals").select("*").eq("id", id).single(); bg(weekIdeas(g)); return J({ ok: true }); }
@@ -851,6 +974,19 @@ Deno.serve(async (req) => {
     if (act === "review_all") { const chain = Number(b.chain) || 0; bg((async () => { const lim = Math.min(Number(b.limit) || 40, 60); const d = await reviewPending(lim, !!b.force && chain === 0, Date.now() + 65000); if ((d.left || 0) > 0 && chain < 25) await selfCall({ action: "review_all", limit: d.left, chain: chain + 1, then: b.then }); else if (b.then === "manager2") await selfCall({ action: "manager2" }); else await selfCall({ action: "playbook" }); })()); return J({ ok: true }); }
     if (act === "manager2") { if (!cron) return J({ error: "Not allowed" }, 403); bg(manager2()); return J({ ok: true }); }
     if (act === "autopilot_goal") { if (!cron) return J({ error: "Not allowed" }, 403); const { data: g } = await admin.from("social_goals").select("*").eq("id", Number(b.goal_id)).single(); if (g) bg(weekIdeas(g)); return J({ ok: true }); }
+    if (act === "trends") { bg(trendsAll()); return J({ ok: true }); }
+    if (act === "trend_tag") { bg(trendTag(String(b.tag || ""), b.platforms || ["instagram"]).catch(async (e) => { await admin.from("social_reports").insert({ kind: "trend", status: "error", error: String((e as Error).message).slice(0, 300), report: { tag: String(b.tag || "").replace(/^#/, "").toLowerCase(), at: now() } }); })); return J({ ok: true }); }
+    if (act === "hashtags") { const list = (Array.isArray(b.list) ? b.list : []).slice(0, 30).map((x: any) => ({ tag: String(x.tag || "").replace(/^#/, "").trim().toLowerCase().slice(0, 60), active: x.active !== false, platforms: (x.platforms || ["instagram"]).filter((p: string) => ["instagram", "youtube"].includes(p)) })).filter((x: any) => x.tag); await admin.from("app_settings").upsert({ key: "social_hashtags", value: JSON.stringify(list), updated_at: now() }); return J({ ok: true, list }); }
+    if (act === "note") { await admin.from("app_settings").upsert({ key: "social_notes", value: String(b.text || "").slice(0, 6000), updated_at: now() }); return J({ ok: true }); }
+    if (act === "research") { const id = Number(b.reel_id); await admin.from("social_reels").update({ generating: true, error: null }).eq("id", id); bg(doResearch(id)); return J({ ok: true }); }
+    if (act === "comments") { bg(commentsAll().catch(() => {})); return J({ ok: true }); }
+    if (act === "comment_reply") { const row = await inboxRow(); const items: any[] = row?.report?.items || []; const it = items.find((x) => x.id === String(b.id)); if (!it) return J({ error: "Comment not found" }, 404); const text = IGK.humanize(String(b.text || it.draft || "")).text.slice(0, 2000); if (!text) return J({ error: "Write the reply first" }, 400); const { data: acc } = await admin.from("social_accounts").select("*").eq("platform", "instagram").limit(1).maybeSingle(); const tk = await tokenOf(acc); try { const r = await gpost(`${it.id}/replies`, { message: text }, tk.token); it.status = "sent"; it.reply_id = r.id; it.draft = text; it.error = null; } catch (e) { it.error = String((e as Error).message).slice(0, 300); await saveInbox(row, items); return J({ error: /permission|\(#10\)|\(#200\)|manage_comments/i.test(it.error) ? "Instagram did not allow the reply. The Meta token needs the instagram_manage_comments permission. Copy the reply and post it from the app for now." : it.error }, 400); } await saveInbox(row, items); return J({ ok: true }); }
+    if (act === "comment_update") { const row = await inboxRow(); const items: any[] = row?.report?.items || []; const it = items.find((x) => x.id === String(b.id)); if (!it) return J({ error: "Comment not found" }, 404); if (b.text != null) it.draft = String(b.text).slice(0, 2000); if (b.status) it.status = String(b.status); await saveInbox(row, items); return J({ ok: true }); }
+    if (act === "stories") { bg(planStories().catch(async (e) => { await admin.from("social_reports").insert({ kind: "stories", status: "error", error: String((e as Error).message).slice(0, 300) }); })); return J({ ok: true }); }
+    if (act === "profile_audit") { bg(profileAudit().catch(async (e) => { await admin.from("social_reports").insert({ kind: "profile", status: "error", error: String((e as Error).message).slice(0, 300) }); })); return J({ ok: true }); }
+    if (act === "write_comment") { return J({ ok: true, options: await writeComment(b) }); }
+    if (act === "carousel") { const id = Number(b.reel_id); await admin.from("social_reels").update({ generating: true, error: null }).eq("id", id); bg(doCarousel(id)); return J({ ok: true }); }
+    if (act === "humanize") { return J({ ok: true, ...IGK.humanize(String(b.text || "")) }); }
     if (act === "manager3") { if (!cron) return J({ error: "Not allowed" }, 403); bg(manager3()); return J({ ok: true }); }
     if (act === "playbook") { bg(updatePlaybook()); return J({ ok: true }); }
     if (act === "manager") { bg(manager()); return J({ ok: true }); }
