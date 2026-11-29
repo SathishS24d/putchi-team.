@@ -141,15 +141,17 @@ async function igCtx() {
 const med = (xs: number[]) => { const a = xs.filter((x) => x != null && !isNaN(x)).sort((p, q) => p - q); return a.length ? a[Math.floor(a.length / 2)] : null; };
 async function igSnap(ctx: any, handle: string) {
   const h = String(handle || "").replace(/^@/, "").trim(); if (!h || !ctx) return null;
-  const fields = `business_discovery.username(${h}){username,name,followers_count,follows_count,media_count,media.limit(15){like_count,comments_count,timestamp,media_product_type,permalink,caption}}`;
-  const r = await fetch(`${GV}/${ctx.id}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(ctx.token)}`, { signal: AbortSignal.timeout(20000) });
-  const j = await r.json().catch(() => ({}));
+  const get = async (mf: string) => { const fields = `business_discovery.username(${h}){username,name,followers_count,follows_count,media_count,media.limit(15){${mf}}}`; const r = await fetch(`${GV}/${ctx.id}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(ctx.token)}`, { signal: AbortSignal.timeout(20000) }); return await r.json().catch(() => ({})); };
+  const base = "like_count,comments_count,timestamp,media_product_type,media_type,permalink,caption,thumbnail_url,media_url";
+  let j: any = await get(base + ",view_count"); let viewsOk = true;
+  if (j.error && /view_count|nonexist|field/i.test(String(j.error.message || ""))) { j = await get(base); viewsOk = false; }
   if (j.error || !j.business_discovery) return { error: String(j.error?.message || "Not a business/creator account or handle not found").slice(0, 160) };
   const b = j.business_discovery; const m = b.media?.data || [];
   const likes = m.map((x: any) => x.like_count || 0), com = m.map((x: any) => x.comments_count || 0);
   const wk = m.filter((x: any) => Date.now() - new Date(x.timestamp).getTime() < 7 * 864e5).length;
   const mL = med(likes) || 0;
-  return { followers: b.followers_count, media_count: b.media_count, posts_7d: wk, median_likes: mL, median_comments: med(com), engagement_pct: b.followers_count ? Math.round(((mL + (med(com) || 0)) / b.followers_count) * 10000) / 100 : null, reels_share: m.length ? Math.round(m.filter((x: any) => x.media_product_type === "REELS").length / m.length * 100) : null, posts: m.slice(0, 12).map((x: any) => ({ likes: x.like_count, comments: x.comments_count, at: x.timestamp, type: x.media_product_type, url: x.permalink, caption: String(x.caption || "").split("\n")[0].slice(0, 120) })) };
+  const views = m.map((x: any) => x.view_count).filter((v: any) => typeof v === "number");
+  return { checked_at: now(), views_available: viewsOk && views.length > 0, median_views: views.length ? med(views) : null, likes_hidden: m.filter((x: any) => x.like_count == null).length, followers: b.followers_count, media_count: b.media_count, posts_7d: wk, median_likes: mL, median_comments: med(com), engagement_pct: b.followers_count ? Math.round(((mL + (med(com) || 0)) / b.followers_count) * 10000) / 100 : null, reels_share: m.length ? Math.round(m.filter((x: any) => x.media_product_type === "REELS").length / m.length * 100) : null, posts: m.slice(0, 12).map((x: any) => ({ likes: x.like_count ?? null, comments: x.comments_count ?? null, views: typeof x.view_count === "number" ? x.view_count : null, at: x.timestamp, type: x.media_product_type, url: x.permalink, thumb: x.thumbnail_url || (x.media_type === "IMAGE" ? x.media_url : null) || null, caption: String(x.caption || "").split("\n")[0].slice(0, 120) })) };
 }
 function domainOf(w: string) { return String(w || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").trim(); }
 async function siteSnap(website: string) {
@@ -159,11 +161,12 @@ async function siteSnap(website: string) {
     try { const r = await fetch(`https://${d}/products.json?limit=250&page=${p}`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; PutchiMarketWatch/1.0)" }, signal: AbortSignal.timeout(20000) }); if (!r.ok) break; const j = await r.json(); const ps = j.products || []; all = all.concat(ps); if (ps.length < 250) break; } catch (_) { break; }
   }
   if (!all.length) return { error: "Product list not public (not a Shopify store, or blocked)" };
-  const items = all.map((p: any) => { const v = (p.variants || [])[0] || {}; const price = Number(v.price) || null, cmp = Number(v.compare_at_price) || null; return { id: p.id, title: p.title, type: p.product_type, created: p.created_at, price, mrp: cmp && price && cmp > price ? cmp : null }; });
+  const items = all.map((p: any) => { const v = (p.variants || [])[0] || {}; const price = Number(v.price) || null, cmp = Number(v.compare_at_price) || null; return { id: p.id, title: p.title, type: p.product_type, created: p.published_at || p.created_at, price, mrp: cmp && price && cmp > price ? cmp : null, url: `https://${d}/products/${p.handle}`, image: p.images?.[0]?.src || null }; });
   const prices = items.map((x) => x.price).filter(Boolean) as number[];
   const disc = items.filter((x) => x.mrp);
   const new7 = items.filter((x) => x.created && Date.now() - new Date(x.created).getTime() < 7 * 864e5);
-  return { products: items.length, price_min: prices.length ? Math.min(...prices) : null, price_median: med(prices), price_max: prices.length ? Math.max(...prices) : null, discount_share_pct: items.length ? Math.round(disc.length / items.length * 100) : null, avg_discount_pct: disc.length ? Math.round(disc.reduce((t, x) => t + (1 - (x.price as number) / (x.mrp as number)), 0) / disc.length * 100) : null, new_7d: new7.length, new_titles: new7.slice(0, 8).map((x) => x.title), ids: items.map((x) => x.id).slice(0, 500) };
+  const new14 = items.filter((x) => x.created && Date.now() - new Date(x.created).getTime() < 14 * 864e5).sort((a, b) => String(b.created).localeCompare(String(a.created)));
+  return { products: items.length, price_min: prices.length ? Math.min(...prices) : null, price_median: med(prices), price_max: prices.length ? Math.max(...prices) : null, discount_share_pct: items.length ? Math.round(disc.length / items.length * 100) : null, avg_discount_pct: disc.length ? Math.round(disc.reduce((t, x) => t + (1 - (x.price as number) / (x.mrp as number)), 0) / disc.length * 100) : null, new_7d: new7.length, new_14d: new14.length, new_titles: new7.slice(0, 8).map((x) => x.title), new_items: new14.slice(0, 24).map(({ id: _id, ...x }) => x), checked_at: now(), ids: items.map((x) => x.id).slice(0, 500) };
 }
 async function mwList() {
   let list: any[] = []; try { list = JSON.parse(await setting("mw_competitors", "[]")); } catch (_) { list = []; }
@@ -187,7 +190,7 @@ async function mwTrack() {
     }
     if (site && !(site as any).error) {
       const st: any = site; const old = new Set(ps?.data?.ids || []);
-      if (ps?.data?.ids?.length) { const fresh = (st.ids || []).filter((id: any) => !old.has(id)); if (fresh.length) alerts.push({ brand: b.name, kind: "launch", text: `${b.name} added ${fresh.length} new product${fresh.length > 1 ? "s" : ""}${st.new_titles?.length ? ": " + st.new_titles.slice(0, 3).join(", ") : ""}.` }); }
+      if (ps?.data?.ids?.length) { const fresh = (st.ids || []).filter((id: any) => !old.has(id)); if (fresh.length) alerts.push({ brand: b.name, kind: "launch", text: `${b.name} added ${fresh.length} new product${fresh.length > 1 ? "s" : ""}${st.new_titles?.length ? ": " + st.new_titles.slice(0, 3).join(", ") : ""}.`, url: st.new_items?.[0]?.url }); }
       const od = ps?.data?.discount_share_pct; if (od != null && st.discount_share_pct != null && st.discount_share_pct - od >= 15) alerts.push({ brand: b.name, kind: "sale", text: `${b.name} put ${st.discount_share_pct}% of products on discount (was ${od}%). Likely a sale is running.` });
     }
   }
