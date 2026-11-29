@@ -130,13 +130,122 @@ async function socialShort() {
   return { accounts: a || [], playbook_focus: p?.biggest_problem_now || null, what_works: p?.what_works?.slice(0, 4) || [] };
 }
 
+// ---------- Market Watch: competitors vs Putchi ----------
+const GV = "https://graph.facebook.com/v25.0";
+async function igCtx() {
+  const { data: acc } = await admin.from("social_accounts").select("id,external_id,handle").eq("platform", "instagram").limit(1).maybeSingle(); if (!acc) return null;
+  const { data: t } = await admin.from("social_tokens").select("data").eq("account_id", acc.id).maybeSingle();
+  let tok = t?.data?.token; if (!tok) { const { data: s2 } = await admin.from("social_secrets").select("secret").eq("account_id", acc.id).maybeSingle(); tok = s2?.secret; }
+  return tok ? { id: acc.external_id, handle: acc.handle, token: tok } : null;
+}
+const med = (xs: number[]) => { const a = xs.filter((x) => x != null && !isNaN(x)).sort((p, q) => p - q); return a.length ? a[Math.floor(a.length / 2)] : null; };
+async function igSnap(ctx: any, handle: string) {
+  const h = String(handle || "").replace(/^@/, "").trim(); if (!h || !ctx) return null;
+  const fields = `business_discovery.username(${h}){username,name,followers_count,follows_count,media_count,media.limit(15){like_count,comments_count,timestamp,media_product_type,permalink,caption}}`;
+  const r = await fetch(`${GV}/${ctx.id}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(ctx.token)}`, { signal: AbortSignal.timeout(20000) });
+  const j = await r.json().catch(() => ({}));
+  if (j.error || !j.business_discovery) return { error: String(j.error?.message || "Not a business/creator account or handle not found").slice(0, 160) };
+  const b = j.business_discovery; const m = b.media?.data || [];
+  const likes = m.map((x: any) => x.like_count || 0), com = m.map((x: any) => x.comments_count || 0);
+  const wk = m.filter((x: any) => Date.now() - new Date(x.timestamp).getTime() < 7 * 864e5).length;
+  const mL = med(likes) || 0;
+  return { followers: b.followers_count, media_count: b.media_count, posts_7d: wk, median_likes: mL, median_comments: med(com), engagement_pct: b.followers_count ? Math.round(((mL + (med(com) || 0)) / b.followers_count) * 10000) / 100 : null, reels_share: m.length ? Math.round(m.filter((x: any) => x.media_product_type === "REELS").length / m.length * 100) : null, posts: m.slice(0, 12).map((x: any) => ({ likes: x.like_count, comments: x.comments_count, at: x.timestamp, type: x.media_product_type, url: x.permalink, caption: String(x.caption || "").split("\n")[0].slice(0, 120) })) };
+}
+function domainOf(w: string) { return String(w || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").trim(); }
+async function siteSnap(website: string) {
+  const d = domainOf(website); if (!d) return null;
+  let all: any[] = [];
+  for (let p = 1; p <= 2; p++) {
+    try { const r = await fetch(`https://${d}/products.json?limit=250&page=${p}`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; PutchiMarketWatch/1.0)" }, signal: AbortSignal.timeout(20000) }); if (!r.ok) break; const j = await r.json(); const ps = j.products || []; all = all.concat(ps); if (ps.length < 250) break; } catch (_) { break; }
+  }
+  if (!all.length) return { error: "Product list not public (not a Shopify store, or blocked)" };
+  const items = all.map((p: any) => { const v = (p.variants || [])[0] || {}; const price = Number(v.price) || null, cmp = Number(v.compare_at_price) || null; return { id: p.id, title: p.title, type: p.product_type, created: p.created_at, price, mrp: cmp && price && cmp > price ? cmp : null }; });
+  const prices = items.map((x) => x.price).filter(Boolean) as number[];
+  const disc = items.filter((x) => x.mrp);
+  const new7 = items.filter((x) => x.created && Date.now() - new Date(x.created).getTime() < 7 * 864e5);
+  return { products: items.length, price_min: prices.length ? Math.min(...prices) : null, price_median: med(prices), price_max: prices.length ? Math.max(...prices) : null, discount_share_pct: items.length ? Math.round(disc.length / items.length * 100) : null, avg_discount_pct: disc.length ? Math.round(disc.reduce((t, x) => t + (1 - (x.price as number) / (x.mrp as number)), 0) / disc.length * 100) : null, new_7d: new7.length, new_titles: new7.slice(0, 8).map((x) => x.title), ids: items.map((x) => x.id).slice(0, 500) };
+}
+async function mwList() {
+  let list: any[] = []; try { list = JSON.parse(await setting("mw_competitors", "[]")); } catch (_) { list = []; }
+  const ctx = await igCtx();
+  return { ctx, brands: [{ name: "Putchi", website: "theputchi.com", instagram: ctx?.handle || "theputchi", self: true }, ...list.filter((x: any) => x && x.name).slice(0, 12)] };
+}
+async function prevSnap(brand: string, kind: string) { const { data } = await admin.from("mw_snapshots").select("data,day").eq("brand", brand).eq("kind", kind).lt("day", istDay(0)).order("day", { ascending: false }).limit(1).maybeSingle(); return data; }
+async function mwTrack() {
+  const { ctx, brands } = await mwList(); const alerts: any[] = [];
+  for (const b of brands) {
+    const [ig, site] = await Promise.all([igSnap(ctx, b.instagram).catch((e) => ({ error: String(e).slice(0, 120) })), siteSnap(b.website).catch((e) => ({ error: String(e).slice(0, 120) }))]);
+    await admin.from("mw_snapshots").delete().eq("brand", b.name).eq("day", istDay(0)).in("kind", ["ig", "site"]);
+    if (ig) await admin.from("mw_snapshots").insert({ brand: b.name, kind: "ig", data: { ...ig, handle: b.instagram, self: !!b.self } });
+    if (site) await admin.from("mw_snapshots").insert({ brand: b.name, kind: "site", data: { ...site, website: b.website, self: !!b.self } });
+    if (b.self) continue;
+    const pi = await prevSnap(b.name, "ig"), ps = await prevSnap(b.name, "site");
+    if (ig && !(ig as any).error) {
+      const g: any = ig; const mL = g.median_likes || 0;
+      for (const p of g.posts || []) if (Date.now() - new Date(p.at).getTime() < 3 * 864e5 && mL > 0 && p.likes >= mL * 3 && p.likes >= 200) alerts.push({ brand: b.name, kind: "viral", text: `${b.name} has a post doing ${Math.round(p.likes / mL)}× their usual likes (${p.likes}): "${p.caption}"`, url: p.url });
+      const pf = pi?.data?.followers; if (pf && g.followers && (g.followers - pf) / pf >= 0.02) alerts.push({ brand: b.name, kind: "growth", text: `${b.name} gained ${g.followers - pf} followers since ${pi.day} (+${Math.round((g.followers - pf) / pf * 1000) / 10}%).` });
+    }
+    if (site && !(site as any).error) {
+      const st: any = site; const old = new Set(ps?.data?.ids || []);
+      if (ps?.data?.ids?.length) { const fresh = (st.ids || []).filter((id: any) => !old.has(id)); if (fresh.length) alerts.push({ brand: b.name, kind: "launch", text: `${b.name} added ${fresh.length} new product${fresh.length > 1 ? "s" : ""}${st.new_titles?.length ? ": " + st.new_titles.slice(0, 3).join(", ") : ""}.` }); }
+      const od = ps?.data?.discount_share_pct; if (od != null && st.discount_share_pct != null && st.discount_share_pct - od >= 15) alerts.push({ brand: b.name, kind: "sale", text: `${b.name} put ${st.discount_share_pct}% of products on discount (was ${od}%). Likely a sale is running.` });
+    }
+  }
+  await admin.from("mw_snapshots").insert({ brand: "_all", kind: "alerts", data: { alerts } });
+  if (alerts.length) {
+    const { data: ppl } = await admin.from("profiles").select("id,role,modules,active");
+    const ids = (ppl || []).filter((p: any) => p.active && (p.role === "founder" || p.role === "admin" || (p.modules || []).includes("aiteam"))).map((p: any) => p.id);
+    if (ids.length) await admin.from("notifications").insert(ids.map((u: string) => ({ user_id: u, title: `👀 Market Watch: ${alerts.length} competitor move${alerts.length > 1 ? "s" : ""}`, body: alerts.slice(0, 3).map((a) => a.text).join(" · ").slice(0, 380), kind: "aiteam", ref: "mw" })));
+  }
+  return { brands: brands.length, alerts: alerts.length };
+}
+async function mwBoard() {
+  const { brands } = await mwList(); const rows: any[] = [];
+  for (const b of brands) {
+    const { data } = await admin.from("mw_snapshots").select("kind,data,day").eq("brand", b.name).in("kind", ["ig", "site"]).order("day", { ascending: false }).limit(20);
+    const ig = (data || []).find((x: any) => x.kind === "ig"), site = (data || []).find((x: any) => x.kind === "site");
+    const igOld = (data || []).filter((x: any) => x.kind === "ig" && x.day <= istDay(7)).at(0);
+    const { ids: _i, ...sd } = site?.data || {} as any; const { posts: _p, ...gd } = ig?.data || {} as any;
+    rows.push({ brand: b.name, self: !!b.self, instagram: gd, followers_7d_change: igOld?.data?.followers && gd.followers ? gd.followers - igOld.data.followers : null, website: sd });
+  }
+  const { data: al } = await admin.from("mw_snapshots").select("data,day").eq("kind", "alerts").order("id", { ascending: false }).limit(7);
+  return { leaderboard: rows, recent_alerts: (al || []).flatMap((x: any) => (x.data?.alerts || []).map((a: any) => ({ ...a, day: x.day }))).slice(0, 25) };
+}
+async function mwDiscover(replace = false) {
+  const CP = S({ competitors: arr(S({ name: str, website: str, instagram: str, why: str })) });
+  const out = await ai({ effort: "low", web: true, instructions: "Find Putchi's main competitors: Indian maternity, nursing/feeding and postpartum wear brands (online D2C and Chennai stores), 6 to 10 brands, the ones moms would compare with Putchi. For each give the official website domain and Instagram handle (without @). Only include brands you verified on the web; leave a field empty if not found.", input: (await brand()) + "\nList the competitors.", schema: { name: "comp", schema: CP } });
+  const found = (JSON.parse(out).competitors || []).filter((x: any) => x.name).map((x: any) => ({ name: x.name.slice(0, 60), website: domainOf(x.website), instagram: String(x.instagram || "").replace(/^@/, "").trim(), why: String(x.why || "").slice(0, 160) }));
+  let cur: any[] = []; try { cur = JSON.parse(await setting("mw_competitors", "[]")); } catch (_) { cur = []; }
+  const names = new Set(cur.map((x) => x.name.toLowerCase()));
+  const list = replace ? found : [...cur, ...found.filter((x: any) => !names.has(x.name.toLowerCase()))];
+  await admin.from("app_settings").upsert({ key: "mw_competitors", value: JSON.stringify(list.slice(0, 12)), updated_at: now() });
+  return list;
+}
+async function pageText(url: string) {
+  try {
+    const u = /^https?:/.test(url) ? url : "https://" + url;
+    const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36" }, signal: AbortSignal.timeout(20000) });
+    const h = await r.text(); const pick = (re: RegExp, n = 12) => [...h.matchAll(re)].map((m) => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, n);
+    const text = h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const apps = [...new Set([...h.matchAll(/src="https?:\/\/([^\/"]+)/g)].map((m) => m[1]))].slice(0, 25);
+    return { url: u, bytes: h.length, title: pick(/<title[^>]*>([\s\S]*?)<\/title>/gi, 1)[0], meta_description: pick(/<meta[^>]+name="description"[^>]+content="([^"]*)"/gi, 1)[0], h1: pick(/<h1[^>]*>([\s\S]*?)<\/h1>/gi), h2: pick(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, 20), buttons: pick(/<button[^>]*>([\s\S]*?)<\/button>/gi, 25), links: pick(/<a[^>]*>([\s\S]{2,60}?)<\/a>/gi, 60), images_without_alt: (h.match(/<img(?![^>]*alt="[^"]+")[^>]*>/gi) || []).length, third_party_scripts: apps, text: text.slice(0, 7000) };
+  } catch (e) { return { url, error: String((e as Error).message).slice(0, 120) }; }
+}
+async function uiuxData(i: any) {
+  if (!i.url) return {};
+  const d = domainOf(i.url); const home = await pageText(i.url);
+  let product: any = null, collection: any = null;
+  try { const r = await fetch(`https://${d}/products.json?limit=5`, { signal: AbortSignal.timeout(15000) }); const j = await r.json(); const h = j.products?.[0]?.handle; if (h) product = await pageText(`https://${d}/products/${h}`); } catch (_) { /* */ }
+  try { collection = await pageText(`https://${d}/collections/all`); } catch (_) { /* */ }
+  return { website_pages_fetched: { home, collection, product } };
+}
 // ---------- the team ----------
 type Agent = { team: string; name: string; role: string; web?: boolean; effort?: string; prompt: string; data?: (inp: any) => Promise<any> };
 const AG: Record<string, Agent> = {
   planner: { team: "build", name: "Project Planner", role: "Turns a goal into a phased plan and real tasks", prompt: "You are Putchi's project planner (structured brainstorm → plan → verify, like Superpowers/GSD). Turn the goal into phases with clear outcomes, risks, and concrete tasks. Every task must be doable by one person in under a week, assigned to the best-fit person from TEAM by name (or 'Founder'), with due_in_days. Put tasks in 'actions'. Use 'flow' for the phase order (step=phase, who=owner, detail=outcome).", data: async () => ({ team: await team() }) },
   spec: { team: "build", name: "Launch Spec Writer", role: "Writes the full brief for a launch, store, collection or feature", effort: "medium", prompt: "You write launch specs for Putchi (discovery → plan → architecture → delivery, like the BMAD method). Sections: Goal and success numbers, Customer and problem, What we will launch (scope / not in scope), Plan and timeline, Budget and owners, Risks and how we avoid them, Launch-day checklist, How we measure after 2 weeks. Use the sales data for realistic numbers. Put the checklist items in 'actions'.", data: async () => ({ team: await team(), sales: await sales(30) }) },
   simplify: { team: "build", name: "Simplifier", role: "Cuts any plan down to the smallest version that works", prompt: "You are a minimalist (like Ponytail). Take the plan or idea and find the smallest version that safely gets the result. Sections: The one thing that matters, What to cut and why, The smallest version (step by step), What to add only if it works. Be blunt and short. Put the smallest-version steps in 'actions'." },
-  uiux: { team: "design", name: "UI/UX Reviewer", role: "Reviews a screenshot of your website, app, product page or ad", effort: "medium", prompt: "You are a senior UI/UX designer and design critic (like UI UX Pro Max + Impeccable). Review the attached screenshot (or the URL/description) of Putchi's website, app screen, product page or ad. Judge: first impression in 3 seconds, visual hierarchy, clarity of the offer and price, trust signals, mobile readability, call to action, accessibility (contrast, tap size), consistency. Give fixes in priority order with the exact change (copy, size, colour, placement). Put each fix in 'actions'. If no image was given, say what you need." },
+  uiux: { team: "design", name: "UI/UX Reviewer", role: "Reviews your website, app, product page or ad", web: true, effort: "medium", data: uiuxData, prompt: "You also get the real text and structure of the website pages (home, a collection and a product page) fetched just now, and you can search the web to compare with top-converting maternity and fashion D2C sites. " + "You are a senior UI/UX designer and design critic (like UI UX Pro Max + Impeccable). Review the attached screenshot (or the URL/description) of Putchi's website, app screen, product page or ad. Judge: first impression in 3 seconds, visual hierarchy, clarity of the offer and price, trust signals, mobile readability, call to action, accessibility (contrast, tap size), consistency. Give fixes in priority order with the exact change (copy, size, colour, placement). Put each fix in 'actions'. Work from the screenshot, the fetched pages and your web research; never say you cannot see the site if pages were fetched." },
   art: { team: "design", name: "Art Director", role: "Creative direction for shoots, campaigns and festive looks", effort: "medium", prompt: "You are Putchi's art director (like the Taste skill). Write the creative direction for the shoot or campaign: concept in one line, moodboard (described image by image), colour palette with hex codes, styling and props, locations in or near Chennai, models (real moms, bump sizes, babies), shot list with framing and poses, lighting, what to avoid. Keep it realistic for a small team with phones or one photographer. Put the shot list in 'flow' (step=shot, who=talent, detail=framing) and prep tasks in 'actions'.", data: async () => ({ best_sellers: (await sales(30)).top_products }) },
   diagram: { team: "design", name: "Process Mapper", role: "Turns any process into a clear step-by-step flow", prompt: "You turn a Putchi process (order to delivery, returns, store opening, influencer campaign, hiring, etc.) into a clear flow (like Archify / Diagram Design). Put every step in 'flow' in order, with who owns it and what happens. Add sections for hand-offs, where things usually break, and how to fix them. Put fixes in 'actions'.", data: async () => ({ team: await team() }) },
   trends: { team: "research", name: "Trend Spotter", role: "What mothers in India are talking about and buying, last 30 days", web: true, prompt: "You research a topic using only the last 30 days of posts, news and community signals (like the Last 30 Days skill). Focus on India, expecting and new mothers, maternity / nursing / baby fashion, festivals and moments coming up. Sections: What is rising (with evidence and dates), What is fading, Questions moms keep asking, Moments in the next 4 weeks, What Putchi should do this week. Only cite things you actually found. Put the do-this-week items in 'actions'." },
@@ -146,6 +255,7 @@ const AG: Record<string, Agent> = {
   editor: { team: "content", name: "Editor", role: "Makes any text sound natural, clear and on-brand", prompt: "You are the editor (like Humanizer). Rewrite the text so it sounds like a warm, real person at Putchi wrote it: plain words, varied sentence length, no AI clichés, no em dashes, no hype, same meaning. Sections: Final version (the full rewritten text), What changed (short bullets). Keep any facts, prices and names exactly." },
   slides: { team: "content", name: "Slide Maker", role: "Builds decks: monthly reviews, investor updates, team trainings", effort: "medium", prompt: "You build presentation decks (like PPT Master). Make 8-14 slides in 'slides', each with a short title, 3-5 bullets (max 12 words each), speaker notes and a visual suggestion (chart type with which numbers, or photo). If it is a business review, use the real numbers given; never invent figures. Add a summary section with the story of the deck.", data: async () => ({ sales: await sales(30), ads: await ads(30), social: await socialShort() }) },
   video: { team: "content", name: "Video Producer", role: "Ad films, product videos and festive campaign scripts", effort: "medium", prompt: "You produce short videos for Putchi (like HyperFrames / OpenMontage): ads, product videos, festive films, store videos. Give the concept, length, and a scene-by-scene plan in 'flow' (step=time range, who=what is on screen, detail=voiceover + on-screen text + sound). Sections: concept, hook options, music and mood, edit notes, versions (9:16 reel, 1:1 feed, 6-second bumper). Put production tasks in 'actions'.", data: async () => ({ best_sellers: (await sales(30)).top_products }) },
+  market: { team: "research", name: "Market Strategist", role: "Putchi vs competitors leaderboard and the plan to be #1", effort: "medium", prompt: "You are Putchi's market strategist. You get a daily-tracked leaderboard of Putchi and its competitors (Instagram followers and 7-day change, posts per week, median likes, engagement %, reels share; website products, price range, discount share, new launches) plus recent competitor moves. Sections: Where Putchi ranks (position on each metric, #1 / #2 ...), Biggest gaps vs the leader (with numbers), What competitors did this week and what it means, The plan to become #1 (specific moves for content, pricing/offers, launches, ads, website), What to watch next week. Use ONLY the numbers given; if a metric is missing for a brand, say so. Put the moves in 'actions' with owners and due dates.", data: async () => ({ market: await mwBoard(), team: await team() }) },
   ops: { team: "office", name: "Ops Manager", role: "Daily business brief across sales, ads, support, stores and team", effort: "medium", prompt: "You are Putchi's operations manager (like ECC). Write the morning brief from the data: Headline (one line: the most important thing today), Sales (yesterday and last 7 days vs target), Ads (spend, ROAS, best and worst campaign), Customers (open tickets, high priority), Stores (yesterday per store), Team (pending approvals, overdue work by person, roadblocks from yesterday's end-of-day reports), Social (focus). Then the 3-6 actions that matter most today, each with an owner from the data and due_in_days 0 or 1. Be specific with numbers; skip sections with no data.", data: async () => ({ data: await opsData() }) },
   adhd: { team: "office", name: "Straight Talker", role: "Turns long messages, notes and EOD reports into next steps", prompt: "You lead with the next step (like the I Have ADHD skill). From the text (or yesterday's end-of-day reports if no text was given), give: The one thing to do now, Next 3 actions with owners, Who is blocked and what unblocks them, What can be ignored. Short lines, no padding. Put actions in 'actions'.", data: async (i) => (String(i.text || "").trim() ? {} : { eod_yesterday: await eodData(istDay(1)) }) },
 };
@@ -167,7 +277,7 @@ async function runAgent(id: number) {
   const a = AG[run.agent]; if (!a) throw new Error("Unknown team member");
   const inp = run.input || {};
   const data = a.data ? await a.data(inp) : {};
-  const instructions = a.prompt + "\nAlways answer for Putchi specifically, never generic advice. Fill every field: use empty arrays for slides/flow/actions/remember when they do not apply. 'remember' = up to 3 durable facts or decisions worth saving to team memory (only if new). Owners must be real names from the data when available, otherwise 'Founder'.";
+  const instructions = a.prompt + "\nDeliver the finished work now, in this answer. Never reply with a request for files or access, and never promise timelines like '48 hours' or '5 working days': you are an AI and the answer is the deliverable. If some data is missing, do the best complete version with what you have and list what extra data would sharpen it in one short section at the end.\nAlways answer for Putchi specifically, never generic advice. Fill every field: use empty arrays for slides/flow/actions/remember when they do not apply. 'remember' = up to 3 durable facts or decisions worth saving to team memory (only if new). Owners must be real names from the data when available, otherwise 'Founder'.";
   const input = `${await brand()}\n\nTASK: ${inp.text || (run.source === "auto" ? "Run your regular check for this week/today." : "")}${inp.url ? "\nLINK: " + inp.url : ""}${inp.product ? "\nPRODUCT: " + inp.product : ""}\n\nDATA: ${JSON.stringify(data).slice(0, 45000)}`;
   const res: string = await Promise.race([
     ai({ instructions, input, web: !!a.web, effort: a.effort || "low", images: inp.image_url ? [inp.image_url] : [], schema: { name: "work", schema: OUT } }),
@@ -208,6 +318,9 @@ Deno.serve(async (req) => {
     if (act === "run") { const agent = String(b.agent || ""); const input = { text: String(b.text || "").slice(0, 12000), url: b.url ? String(b.url).slice(0, 500) : undefined, product: b.product ? String(b.product).slice(0, 120) : undefined, image_url: b.image_url ? String(b.image_url).slice(0, 600) : undefined }; const id = await startRun(agent, input, "manual", uid); go(id); return J({ ok: true, id }); }
     if (act === "auto") { const id = await startRun(String(b.agent), { text: b.text || "" }, "auto", null); go(id); return J({ ok: true, id }); }
     if (act === "auto_weekly") { for (const a of ["trends", "competitors", "voice"]) await selfCall({ action: "auto", agent: a, text: a === "trends" ? "What Indian expecting and new mothers are talking about, buying and wearing right now, and moments coming up in the next 4 weeks." : "" }); return J({ ok: true }); }
+    if (act === "mw_track") { bg(mwTrack().then(async () => { if (cron && new Date(Date.now() + 5.5 * 3600e3).getUTCDay() === 1) await selfCall({ action: "auto", agent: "market" }); }).catch(() => {})); return J({ ok: true }); }
+    if (act === "mw_discover") { if (!isMgr) return J({ error: "Only founders and admins" }, 403); bg(mwDiscover(!!b.replace).then(() => mwTrack()).catch(() => {})); return J({ ok: true }); }
+    if (act === "mw_set") { if (!isMgr) return J({ error: "Only founders and admins" }, 403); const list = (Array.isArray(b.list) ? b.list : []).map((x: any) => ({ name: String(x.name || "").slice(0, 60).trim(), website: domainOf(x.website), instagram: String(x.instagram || "").replace(/^@/, "").trim().slice(0, 40), why: String(x.why || "").slice(0, 160) })).filter((x: any) => x.name).slice(0, 12); await admin.from("app_settings").upsert({ key: "mw_competitors", value: JSON.stringify(list), updated_at: now() }); bg(mwTrack().catch(() => {})); return J({ ok: true, list }); }
     if (act === "memory") { if (!isMgr) return J({ error: "Only founders and admins can change team memory" }, 403); for (const k of ["ai_memory", "ai_rules"]) if (Array.isArray(b[k])) await admin.from("app_settings").upsert({ key: k, value: JSON.stringify(b[k].map((x: any) => String(x).slice(0, 300)).filter(Boolean).slice(0, 80)), updated_at: now() }); if (b.ai_competitors != null) await admin.from("app_settings").upsert({ key: "ai_competitors", value: String(b.ai_competitors).slice(0, 1500), updated_at: now() }); return J({ ok: true }); }
     if (act === "remember") { const cur = JSON.parse(await setting("ai_memory", "[]") || "[]"); const add = (Array.isArray(b.facts) ? b.facts : [b.fact]).map((x: any) => String(x || "").slice(0, 300)).filter(Boolean); await admin.from("app_settings").upsert({ key: "ai_memory", value: JSON.stringify([...cur, ...add].slice(-80)), updated_at: now() }); return J({ ok: true }); }
     return J({ error: "unknown action" }, 400);
