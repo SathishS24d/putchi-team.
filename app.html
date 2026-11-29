@@ -835,6 +835,91 @@ body:not(.desk) .fab{right:calc(50% - 362px)!important}
 .desk .homeg .tiles .tile2 b{font-size:clamp(16px,1.35vw,20px)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .desk .homeg .tiles .tile2 span{font-size:12px}
 }
+/* ================= v8.6 app theme: warm garden + frosted glass ================= */
+:root{--bg:#F3EEE5;--card:#FBF8F2;--ink:#2A2B25;--muted:#7A7468;--line:#ECE4D6;--brand:#3F5B3D;--brand-2:#2F4630;--brand-soft:#E8EDDA;
+  --glass:rgba(251,248,242,.66);--glass-2:rgba(251,248,242,.6);--glass-line:rgba(255,255,255,.7);--glass-shadow:0 10px 34px rgba(80,60,30,.09),inset 0 1px 0 rgba(255,255,255,.85);
+  --serif:"Fraunces","Iowan Old Style","Palatino Linotype",Georgia,serif;--pink:#F2C6CE;--pink-d:#E59CAB;--sage:#DCE3C0;--sage-d:#C3CF97;--sand:#EADFCC;--sand-d:#D9C7A8;--olive:#B3C08F;--olive-d:#8FA06A;--r:20px}
+html{background:#F3EEE5!important}
+html body,body.desk,body.desk.tab-social,body.tab-social{background:transparent!important}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(38vw 38vw at 92% -4%,rgba(242,198,206,.62),transparent 62%),radial-gradient(42vw 42vw at -6% 104%,rgba(220,227,192,.7),transparent 62%),radial-gradient(30vw 30vw at 55% 48%,rgba(234,223,204,.55),transparent 65%),radial-gradient(26vw 26vw at 18% 18%,rgba(179,192,143,.28),transparent 65%),#F3EEE5}
+h1,h2,.sec{letter-spacing:-.01em}
+h1,.sheet .hd h2,.page .hd h2{font-family:var(--serif);font-weight:600}
+body h3.sec,body.desk h3.sec{font-family:var(--serif);font-size:18px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink)}
+/* glass surfaces */
+.card,.list,.kpi:not(.big),.iconbtn,.tile2,.btn.ghost,.seg button.on{background:var(--glass);-webkit-backdrop-filter:saturate(160%) blur(18px);backdrop-filter:saturate(160%) blur(18px);border:1px solid var(--glass-line);box-shadow:var(--glass-shadow)}
+.card,.list{border-radius:22px}
+#app>.top{background:rgba(243,238,229,.62)!important;-webkit-backdrop-filter:saturate(170%) blur(22px);backdrop-filter:saturate(170%) blur(22px);border-bottom:1px solid rgba(255,255,255,.55)!important}
+.desk .side .sitem .ei{margin-right:8px}
+.desk #app>.top .dtitle h1{font-family:var(--serif);font-weight:600;font-size:28px;letter-spacing:-.01em}
+.sheet{background:rgba(247,243,236,.86)!important}
+nav.tabs{background:rgba(251,248,242,.66)!important;border:1px solid rgba(255,255,255,.8)!important}
+nav.tabs button.on{color:var(--brand)!important}
+.chat .ch-top{background:rgba(47,70,48,.9)!important}
+/* buttons, chips */
+.btn{background:var(--brand);border-color:var(--brand);border-radius:999px}
+.btn.ghost{color:var(--ink)}
+.btn.danger{background:#B42318;border-color:#B42318}
+.chips button.on,.seg button.on{background:var(--brand)!important;border-color:var(--brand)!important;color:#fff!important}
+.in,input.in,select.in,textarea.in{border-radius:14px}
+/* colourful stat tiles everywhere */
+.kpis .kpi:not(.big){position:relative;overflow:hidden;border:0;box-shadow:0 6px 20px rgba(80,60,30,.07)}
+.kpis .kpi:not(.big):nth-child(4n+1){background:linear-gradient(150deg,rgba(242,198,206,.92),rgba(242,198,206,.7))}
+.kpis .kpi:not(.big):nth-child(4n+2){background:linear-gradient(150deg,rgba(220,227,192,.95),rgba(220,227,192,.72))}
+.kpis .kpi:not(.big):nth-child(4n+3){background:linear-gradient(150deg,rgba(234,223,204,.95),rgba(234,223,204,.72))}
+.kpis .kpi:not(.big):nth-child(4n+4){background:linear-gradient(150deg,rgba(179,192,143,.9),rgba(179,192,143,.66))}
+.kpis .kpi:not(.big)::after{content:"";position:absolute;right:-18px;top:-22px;width:78px;height:78px;border-radius:50%;background:rgba(255,255,255,.28);pointer-events:none}
+.kpis .kpi b,.kpi b{font-family:var(--serif);font-weight:600}
+.kpi.big,.hero{background:linear-gradient(140deg,#2F4630 0%,#3F5B3D 55%,#5B7A55 100%)!important;color:#fff}
+.hero::after{content:"";position:absolute;right:-40px;top:-50px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(242,198,206,.22),transparent 70%);pointer-events:none}
+.hero{position:relative;overflow:hidden}
+/* desktop sidebar: dark green, pink active */
+.desk .side{background:linear-gradient(180deg,#2F4630,#28402A)!important;border-right:0!important;color:#E9EFE4;box-shadow:6px 0 30px rgba(30,40,25,.12)}
+.desk .side .sbrand img{filter:brightness(0) invert(1);opacity:.95}
+.desk .side .sbrand .txt{color:#fff}
+.desk .side .sgrp{color:rgba(233,239,228,.5)}
+.desk .side .sitem{color:#E9EFE4}
+.desk .side .sitem svg{stroke:currentColor}
+.desk .side .sitem:hover{background:rgba(255,255,255,.07)}
+.desk .side .sitem.on{background:#F2C6CE!important;color:#2A2B25!important}
+.desk .side .sitem.on::before{display:none}
+.desk .side .sitem .sb.ok{background:#DCE3C0;color:#2F4630}
+.desk .side .sitem.on .sb.ok{background:#fff}
+.desk .side .sme{border-color:rgba(255,255,255,.12)!important;background:rgba(255,255,255,.06)}
+.desk .side .sme:hover{background:rgba(255,255,255,.1)}
+.desk .side .sme .nm b{color:#fff}.desk .side .sme .nm span{color:rgba(233,239,228,.6)!important}
+.desk .side .sme .me-av{background:#DCE3C0;color:#2F4630}
+.desk .side .sback{display:flex;align-items:center;gap:8px;width:100%;margin:0 0 6px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.08);color:#fff;font-weight:700;font-size:13.5px;border:1px solid rgba(255,255,255,.12);cursor:pointer;text-align:left}
+.desk .side .sback:hover{background:rgba(255,255,255,.14)}
+.desk .side .sacct{display:flex;align-items:center;gap:10px;padding:10px 10px 4px}
+.desk .side .sacct img,.desk .side .sacct .av0{width:34px;height:34px;border-radius:50%;object-fit:cover;background:#C3CF97;color:#2F4630;display:flex;align-items:center;justify-content:center;font-weight:800;flex:none}
+.desk .side .sacct b{display:block;font-size:13.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px}.desk .side .sacct small{font-size:11.5px;color:rgba(233,239,228,.6)}
+/* social: use the app sidebar on desktop, no inner menu */
+.desk .sx-shell{display:block!important}
+.desk .sx-side{display:none!important}
+.desk .sx-shell>.sx-tabs{display:none!important}
+/* AI toolkit */
+.tk-hero{position:relative;overflow:hidden;border-radius:26px;padding:26px 26px 24px;background:linear-gradient(140deg,#2F4630,#3F5B3D 60%,#5B7A55);color:#fff;margin-bottom:14px}
+.tk-hero h2{font-family:var(--serif);font-size:30px;font-weight:600;margin:0;line-height:1.1}
+.tk-hero p{margin:8px 0 0;opacity:.85;font-size:14px;max-width:640px;line-height:1.5}
+.tk-hero::after{content:"";position:absolute;right:-60px;top:-70px;width:240px;height:240px;border-radius:50%;background:radial-gradient(circle,rgba(242,198,206,.22),transparent 70%)}
+.tk-teams{display:flex;gap:8px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px;scrollbar-width:none}
+.tk-teams button{flex:0 0 auto;border:1px solid var(--line);background:var(--glass);border-radius:999px;padding:8px 14px;font-weight:700;font-size:13px;color:var(--muted);cursor:pointer}
+.tk-teams button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.tk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.tk-card{position:relative;overflow:hidden;border-radius:22px;padding:18px;background:var(--glass);-webkit-backdrop-filter:saturate(160%) blur(18px);backdrop-filter:saturate(160%) blur(18px);border:1px solid var(--glass-line);box-shadow:var(--glass-shadow);display:flex;flex-direction:column;gap:8px}
+.tk-card .tag{align-self:flex-start;font-size:10.5px;font-weight:800;letter-spacing:.06em;padding:4px 9px;border-radius:999px;color:#2A2B25}
+.tk-card h4{font-family:var(--serif);font-size:20px;font-weight:600;margin:0}
+.tk-card p{margin:0;font-size:13.5px;line-height:1.5;color:#4A463F}
+.tk-step{background:#fff;border:1px solid var(--line);border-radius:14px;padding:9px 11px}
+.tk-step small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.06em;color:var(--muted);margin-bottom:5px}
+.tk-step code{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-all;color:#2A2B25}
+.tk-step .tkc{float:right;border:0;background:#F1EBDF;border-radius:8px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer;margin-left:6px}
+.tk-note{font-size:12px;color:var(--muted);line-height:1.45}
+.tk-foot{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:auto;padding-top:6px}
+.tk-st{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;color:var(--muted)}
+.tk-st.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.tk-in{font-size:11.5px;font-weight:700;background:#E8EDDA;color:#2F4630;border-radius:10px;padding:5px 9px}
+@media (max-width:760px){.tk-hero h2{font-size:24px}.tk-grid{grid-template-columns:1fr}}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
 </head>
 <body>
@@ -860,7 +945,7 @@ const SB_URL='https://tnnfzwzwpunjpjqtxpbf.supabase.co';
 const SB_KEY='sb_publishable__XmbW0yR9lx_pmrpoKg8tw_A1JG_iqF';
 const SB_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRubmZ6d3p3cHVuanBqcXR4cGJmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUxNjI2NTksImV4cCI6MjExMDczODY1OX0.BBrKxv7wBJoQwycNQL4nPF0H-_QNyIDkiYWgQMKzhXo';
 const LOGO_URL=SB_URL+'/storage/v1/object/public/web/logo.png';
-const APP_VERSION='8.5';
+const APP_VERSION='8.6';
 const ICON_B64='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';
 const sb=(typeof supabase!=='undefined')&&supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'ptc-team-auth'}});
 const CATS=[['Porter','🚚'],['Tea & Snacks','☕'],['Stationery','✏️'],['Courier','📦'],['Travel','🛺'],['Cleaning','🧹'],['Repairs','🔧'],['Printing','🖨️'],['Groceries','🛒'],['Other','🧾']];
@@ -1286,7 +1371,7 @@ function counts(){
   const expWait=isMgr()?S.expenses.filter(function(e){return e.kind==='expense'&&e.status==='pending'}).length:0;
   return {unread:unread,infWait:can('inf')?infWait:0,expWait:can('exp')?expWait:0,hrWait:can('hr')?hrCounts():0,tWait:can('tailor')&&isMgr()?S.tw.filter(function(w){return w.status==='pending'}).length:0,csDue:can('support')&&S.csLeads?S.csLeads.filter(csDue).length:0,stDue:S.loaded.store?myStoreIds().filter(function(id){return !stRep(id,today(),'open')}).length:0};
 }
-const DESK_T={home:'Home',chat:'Chat',work:'Work',hr:'HR & Attendance',inf:'Influencers',ads:'Meta Ads',sales:'Sales',support:'Customer Support',store:'Stores',franchise:'Franchise',social:'Social Media',seo:'AI Search & Blogs',exp:'Expenses',tailor:'Tailoring'};
+const DESK_T={home:'Home',chat:'Chat',work:'Work',hr:'HR & Attendance',inf:'Influencers',ads:'Meta Ads',sales:'Sales',support:'Customer Support',store:'Stores',franchise:'Franchise',social:'Social Media',seo:'AI Search & Blogs',tools:'AI Toolkit',exp:'Expenses',tailor:'Tailoring'};
 function isDesk(){return window.innerWidth>=1024}
 function dw(x){const w=window.innerWidth;return w>=1024?Math.round(x*2.5):w>=700?Math.round(x*1.7):x}
 function deskSub(){const d=new Date();const DW=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];return S.tab==='home'?'Good '+(d.getHours()<12?'morning':d.getHours()<17?'afternoon':'evening')+', '+esc((S.me.name||'').split(' ')[0])+' · '+DW[d.getDay()]+', '+d.getDate()+' '+MONL[d.getMonth()]:DW[d.getDay()]+', '+d.getDate()+' '+MONL[d.getMonth()]+' '+d.getFullYear()}
@@ -1294,6 +1379,13 @@ function deskSide(all){
   let sd=$('.side');if(!sd){sd=document.createElement('aside');sd.className='side';document.body.insertBefore(sd,document.body.firstChild)}
   const main=['home','chat','work','hr'];
   const item=function(t){return '<button class="sitem'+(S.tab===t[0]?' on':'')+'" data-t="'+t[0]+'" title="'+esc(DESK_T[t[0]]||t[1])+'">'+t[2]+'<span>'+esc(DESK_T[t[0]]||t[1])+'</span>'+(t[3]?'<span class="sb">'+(t[3]>99?'99+':t[3])+'</span>':'')+'</button>'};
+  if(S.tab==='social'&&typeof SX_NAV!=='undefined'){const st=sxCurTab();const A=S.socA||[];const ig=A.find(function(x){return x.platform==='instagram'})||A[0];
+    sd.innerHTML='<div class="sbrand">'+brandHTML()+'</div><button class="sback" id="sBack"><svg viewBox="0 0 24 24" width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"><path d="M15 18l-6-6 6-6"/></svg>Back to main menu</button>'+
+      (ig?'<div class="sacct">'+(ig.avatar?'<img src="'+esc(ig.avatar)+'" alt="" onerror="this.style.display=\'none\'">':'<span class="av0">'+esc(String(ig.name||'P').charAt(0))+'</span>')+'<div style="min-width:0"><b>'+esc(ig.name||'Social Media')+'</b><small>'+(ig.handle?'@'+esc(ig.handle):'Social Media')+'</small></div></div>':'')+
+      '<div class="snav">'+SX_NAV.map(function(g){return '<div class="sgrp">'+esc(g[0])+'</div>'+g[1].map(function(x){const n=sxNavCount(x[0]);return '<button class="sitem'+(st===x[0]?' on':'')+'" data-sxt2="'+x[0]+'"><span>'+esc(x[1])+'</span>'+(n?'<span class="sb ok">'+n+'</span>':'')+'</button>'}).join('')}).join('')+'</div>';
+    $('#sBack',sd).onclick=function(){closeAll();setTab(S._prevTab&&S._prevTab!=='social'?S._prevTab:'home')};
+    $$('[data-sxt2]',sd).forEach(function(b){b.onclick=function(){closeAll();S.socTab=b.dataset.sxt2;render(true);try{window.scrollTo(0,0)}catch(e){}}});
+    return}
   const a=all.filter(function(t){return main.indexOf(t[0])>=0}),b=all.filter(function(t){return main.indexOf(t[0])<0});
   sd.innerHTML='<div class="sbrand">'+brandHTML()+'</div><div class="snav">'+a.map(item).join('')+(b.length?'<div class="sgrp">Business</div>'+b.map(item).join(''):'')+'</div>'+
     '<button class="sme" id="sideMe"><span class="me-av" style="'+(S.me.avatar_url?'padding:0;overflow:hidden':'')+'">'+(S.me.avatar_url?'<img src="'+esc(S.me.avatar_url)+'" style="width:100%;height:100%;object-fit:cover">':esc(initials(S.me.name)))+'</span><span class="nm"><b>'+esc(S.me.name)+'</b><span>'+esc(S.me.title||S.me.role)+'</span></span><svg viewBox="0 0 24 24" width="18" height="18" style="stroke:#9A958B;fill:none;stroke-width:2"><path d="M9 6l6 6-6 6"/></svg></button>';
@@ -1302,19 +1394,19 @@ function deskSide(all){
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.body.classList.contains('desk')&&window.onBack){const t=e.target;if(t&&/INPUT|TEXTAREA|SELECT/.test(t.tagName)&&!stack.length)return;if(stack.length||$('.viewer'))window.onBack()}});
 (function(){let w=null;window.addEventListener('resize',function(){clearTimeout(w);w=setTimeout(function(){if(S.me&&isDesk()!==document.body.classList.contains('desk'))render(true)},150)})})();
 
-function setTab(t){S.tab=t;ls.set('tab',t);render();window.scrollTo(0,0)}
+function setTab(t){if(t==='social'&&S.tab!=='social')S._prevTab=S.tab;S.tab=t;ls.set('tab',t);render();window.scrollTo(0,0)}
 function rerender(){if(S.me&&$('nav.tabs'))render(true)}
 function render(keepScroll){
   if(!S.me)return;
   const y=window.scrollY;const c=counts();
-  const allTabs=[['home','Home',IC.home,0],['chat','Chat',IC.chat,c.unread],['work','Work',IC.grid,0],['hr','HR',IC.cal,c.hrWait],['inf','Influencers',IC.star,c.infWait],['ads','Ads',IC.chart,0],['sales','Sales',IC.bag,0],['support','Support',IC.headset,c.csDue||0],['store','Stores',IC.store,c.stDue||0],['franchise','Franchise',IC.star,0],['social','Social',IC.chart,0],['seo','AI Search',IC.star,(S.seoB||[]).filter(function(b){return b.status==='draft'}).length],['exp','Expenses',IC.wallet,c.expWait],['tailor','Tailoring',IC.needle,c.tWait]].filter(function(t){return t[0]==='home'||(t[0]==='work'?!isSalesStaff():t[0]==='store'?hasStoreAccess():can(t[0]))});
+  const allTabs=[['home','Home',IC.home,0],['chat','Chat',IC.chat,c.unread],['work','Work',IC.grid,0],['hr','HR',IC.cal,c.hrWait],['inf','Influencers',IC.star,c.infWait],['ads','Ads',IC.chart,0],['sales','Sales',IC.bag,0],['support','Support',IC.headset,c.csDue||0],['store','Stores',IC.store,c.stDue||0],['franchise','Franchise',IC.star,0],['social','Social',IC.chart,0],['seo','AI Search',IC.star,(S.seoB||[]).filter(function(b){return b.status==='draft'}).length],['tools','AI Toolkit',IC.grid,0],['exp','Expenses',IC.wallet,c.expWait],['tailor','Tailoring',IC.needle,c.tWait]].filter(function(t){return t[0]==='home'||(t[0]==='tools'?isMgr():t[0]==='work'?!isSalesStaff():t[0]==='store'?hasStoreAccess():can(t[0]))});
   let tabs=allTabs;let overflow=[];
   if(allTabs.length>5){tabs=allTabs.slice(0,4);overflow=allTabs.slice(4);const cur=overflow.find(function(t){return t[0]===S.tab});if(cur){overflow=overflow.filter(function(t){return t!==cur}).concat([tabs[3]]);tabs=tabs.slice(0,3).concat([cur])}
     tabs=tabs.concat([['more','More',IC.grid,overflow.reduce(function(a,t){return a+(t[3]||0)},0)]])}
   S._overflow=overflow;
   if(!allTabs.some(function(t){return t[0]===S.tab}))S.tab='home';
   let body='';
-  try{body=S.tab==='home'?homeView(c):S.tab==='franchise'?franView():S.tab==='social'?socialView():S.tab==='seo'?seoView():S.tab==='work'?workView():S.tab==='chat'?chatListView():S.tab==='hr'?hrView():S.tab==='tailor'?tailorView():S.tab==='inf'?infView():S.tab==='ads'?adsView():S.tab==='sales'?salesView():S.tab==='support'?supportView():S.tab==='store'?storeView():expView()}catch(e){body='<div class="empty">'+esc(e.message)+'</div>';console.error(e)}
+  try{body=S.tab==='home'?homeView(c):S.tab==='franchise'?franView():S.tab==='social'?socialView():S.tab==='seo'?seoView():S.tab==='tools'?toolsView():S.tab==='work'?workView():S.tab==='chat'?chatListView():S.tab==='hr'?hrView():S.tab==='tailor'?tailorView():S.tab==='inf'?infView():S.tab==='ads'?adsView():S.tab==='sales'?salesView():S.tab==='support'?supportView():S.tab==='store'?storeView():expView()}catch(e){body='<div class="empty">'+esc(e.message)+'</div>';console.error(e)}
   const desk=isDesk();document.body.classList.toggle('desk',desk);document.body.classList.toggle('tab-chat',desk&&S.tab==='chat');
   const meAv='<button class="me-av" id="btnMe" style="'+(S.me.avatar_url?'padding:0;overflow:hidden':'')+'">'+(S.me.avatar_url?'<img src="'+esc(S.me.avatar_url)+'" style="width:100%;height:100%;object-fit:cover">':esc(initials(S.me.name)))+'</button>';
   if(desk){deskSide(allTabs);
@@ -1365,6 +1457,7 @@ function bindView(){
   if(S.tab==='work')bindWork();
   if(S.tab==='franchise')bindFran();
   if(S.tab==='social')bindSocial();
+  if(S.tab==='tools')bindTools();
   if(S.tab==='seo')bindSeo();
   if(S.tab==='tailor')bindTailor();
   if(S.tab==='sales')bindSales();
@@ -4905,6 +4998,68 @@ function openSxAIKeys(){const R=S.socReady||{};
 function openSxBrief(){
   openSheet('<div class="hd"><h2>Brand brief</h2><button class="iconbtn" data-close>'+IC.close+'</button></div><div class="bd"><p class="note" style="margin-top:0">Write like you’d brief a new social media manager. The AI follows this for every idea, script, caption and plan.</p><textarea class="in" id="bfT" rows="12" placeholder="Voice: warm, funny, mom-to-mom, Tanglish OK.&#10;Audience: first-time moms 24–34 in Tamil Nadu + metros.&#10;Hero products: Dhara feeding kurtis, maternity co-ords…&#10;Always: real moms, natural light, show the zip/feeding access.&#10;Never: body shaming, medical claims, competitor names.&#10;Offers: free shipping above ₹999…">'+esc(setting('social_brief',''))+'</textarea></div><div class="ft"><button class="btn" id="bfS">Save</button></div>',
   function(sh,o){const ft=$('#bfS',sh).parentNode;const tb=document.createElement('button');tb.className='btn ghost';tb.style.cssText='flex:0 0 auto;width:auto';tb.textContent='Use the voice template';tb.onclick=function(){const ta=$('#bfT',sh);ta.value=(ta.value.trim()?ta.value.trim()+'\n\n':'')+SX_VOICE;ta.focus()};ft.insertBefore(tb,$('#bfS',sh));$('#bfS',sh).onclick=async function(){this.disabled=true;try{await socHub({action:'brief',brief:$('#bfT',sh).value});await loadSettings();o.close();render(true);toast('Brief saved')}catch(e){toast(errMsg(e));this.disabled=false}}})}
+
+/* ===== AI TOOLKIT (from "The Claude Code Toolkit" guide by The Automation Guy, checked 29 Nov 2026) ===== */
+const TK_TEAMS=[['build','Build','Plans it, then ships it.','Turn ideas into working products with structured planning, engineering workflows and execution.','#F2C6CE'],['design','Design','Makes it look good.','Create better interfaces, design systems, diagrams and visual explanations.','#DCE3C0'],['research','Research','Finds the answers.','Research applications, files, social platforms, roles and recent trends.','#EADFCC'],['content','Content','Videos, slides and words.','Create documents, presentations, videos and marketing assets from your ideas.','#B3C08F'],['office','Office','Keeps Claude sharp.','Improve consistency, memory, focus and reusable skills across sessions.','#E9D5F5']];
+// [team, name, role, description, repo, steps:[[kind, code]], note, inPutchi]
+const TK=[
+['build','Matt Pocock Skills','Senior developer skills','A set of practical coding-agent skills from Matt Pocock.','github.com/mattpocock/skills',[['T','claude plugin install mattpocock-skills@claude-plugins-official'],['C','/setup-matt-pocock-skills']],'Run the setup command once per repository.'],
+['build','Superpowers','Workflow framework','Adds structured brainstorming, planning, implementation and verification workflows.','github.com/obra/superpowers',[['C','/plugin install superpowers@claude-plugins-official']],''],
+['build','Ponytail','Minimalist coding','Encourages the smallest implementation that safely solves the task.','github.com/DietrichGebert/ponytail',[['C','/plugin marketplace add DietrichGebert/ponytail\n/plugin install ponytail@ponytail']],''],
+['build','gstack','Engineering toolkit','A role-based toolkit for planning, building, reviewing and shipping software.','github.com/garrytan/gstack',[['T','git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/gstack\ncd ~/gstack && ./setup']],'Needs Git and Bun.'],
+['build','GSD Core','Project execution','Spec-driven project planning with phases, durable context and verification.','github.com/open-gsd/gsd-core',[['T','npx @opengsd/gsd-core@latest --claude --global']],'The earlier GSD repository is archived; this is its maintained successor.'],
+['build','BMAD Method','Team framework','A structured method for product discovery, planning, architecture and delivery.','github.com/bmad-code-org/BMAD-METHOD',[['T','npx bmad-method install']],'Run from your project folder (stable v6.12). Needs Node.js 20.12+ and Python 3.10+.'],
+['design','UI UX Pro Max','UI/UX designer','Design-system guidance, interface patterns and UI/UX recommendations.','github.com/nextlevelbuilder/ui-ux-pro-max-skill',[['C','/plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill\n/plugin install ui-ux-pro-max@ui-ux-pro-max-skill']],''],
+['design','Taste','Art direction','Adds art direction, visual references and browser checks to design work.','github.com/Leonxlnx/taste-skill',[['C','/plugin marketplace add Leonxlnx/taste-skill\n/plugin install taste-skill@taste-skill']],'Needs Node.js 22+ and Chrome, Edge or Chromium.'],
+['design','Impeccable','Design critic','Provides a design vocabulary and review commands to improve interfaces.','github.com/pbakaus/impeccable',[['T','npx impeccable install'],['C','/impeccable init']],'Run the install from your project root, reload your coding tool, then run init.'],
+['design','Archify','Diagram maker','Turns ideas, plans and codebases into interactive diagrams.','github.com/tt-a1i/archify',[['T','npx skills add tt-a1i/archify -g']],'Needs Node.js 18+.'],
+['design','Understand Anything','Code explainer','Builds an interactive knowledge graph of a codebase and its dependencies.','github.com/Egonex-AI/Understand-Anything',[['C','/plugin marketplace add Egonex-AI/Understand-Anything\n/plugin install understand-anything'],['C','/understand']],'Run /understand inside the project after installing.'],
+['design','Diagram Design','Diagram illustrator','Creates editorial-style diagrams in self-contained HTML and SVG.','github.com/cathrynlavery/diagram-design',[['C','/plugin marketplace add cathrynlavery/diagram-design\n/plugin install diagram-design@diagram-design']],'Alternative: npx skills add cathrynlavery/diagram-design'],
+['research','REA','Reverse engineer','Investigates applications, binaries, websites and runtime behaviour.','github.com/morluto/rea',[['T','npx rea-agents setup']],'Choose your agent, review the proposed changes and approve the setup. Needs Node.js and npm.'],
+['research','Graphify','Codebase librarian','Turns code, docs, schemas and PDFs into a queryable knowledge graph.','github.com/Graphify-Labs/graphify',[['T','uv tool install graphifyy\ngraphify install']],'Needs Python 3.11.5–3.14 and uv.'],
+['research','Agent Reach','Research scout','Connects an agent to research channels such as web, YouTube, GitHub and more.','github.com/Panniantong/Agent-Reach',[['T','uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip\nagent-reach setup']],'Needs uv. Do not install the similarly named PyPI package.'],
+['research','Career Ops','Job hunter','Helps discover roles, assess fit and prepare job applications.','github.com/career-ops-hq/career-ops',[['C','/plugin marketplace add career-ops-hq/career-ops\n/plugin install career-ops@career-ops']],'Start a new session after installing.'],
+['research','Headroom','Context packer','Compresses and routes coding-agent context to reduce unnecessary token use.','github.com/headroomlabs-ai/headroom',[['T','uv tool install --python 3.13 "headroom-ai[all]"\nheadroom wrap claude']],'Needs uv and Python 3.13.'],
+['research','Last 30 Days','Trend spotter','Researches a topic using recent posts and community signals.','github.com/mvanhorn/last30days-skill',[['C','/plugin marketplace add mvanhorn/last30days-skill\n/plugin install last30days']],'','Similar idea built in: Social → Trending Topics'],
+['content','Skills by Anthropic','File maker','Anthropic’s collection of agent skills, including document creation and editing.','github.com/anthropics/skills',[['C','/plugin install document-skills@anthropic-agent-skills']],'The repository also includes example skills.'],
+['content','HyperFrames','Video editor','Video-production skills and tools for agent-assisted motion graphics and clips.','github.com/heygen-com/hyperframes',[['T','claude plugin marketplace add heygen-com/hyperframes\nclaude plugin install hyperframes@hyperframes']],'Node.js 22+ and FFmpeg are needed for local CLI and rendering workflows.'],
+['content','OpenMontage','Video producer','A full agent-driven video production project, not a one-command marketplace plugin.','github.com/OpenMontageInc/OpenMontage',[['R','git clone https://github.com/calesthio/OpenMontage.git\ncd OpenMontage\nmake setup']],'Standalone project. Needs Python 3.10+, FFmpeg and a supported patched Node.js. Follow its README.'],
+['content','PPT Master','Slide maker','Creates editable PowerPoint decks from source documents or a topic.','github.com/hugohe3/ppt-master',[['R','git clone https://github.com/hugohe3/ppt-master.git\ncd ppt-master\npip install -r requirements.txt']],'Standalone skill project. Install Python 3.10+, then open the folder in your agent. See the README for Windows steps.'],
+['content','Humanizer','Writing editor','Helps edit AI-generated text to sound more natural and less formulaic.','github.com/blader/humanizer',[['C','/plugin marketplace add blader/humanizer\n/plugin install humanizer@humanizer']],'Needs Claude Code 2.1.142+.','Similar idea built in: every AI caption and script is humanized'],
+['content','Marketing Skills','Marketing toolkit','A collection of marketing skills spanning copy, content, SEO and growth.','github.com/coreyhaines31/marketingskills',[['C','/plugin marketplace add coreyhaines31/marketingskills\n/plugin install marketing-skills']],''],
+['office','ECC','Ops manager','A toolkit of skills, agents, commands, memory and security workflows.','github.com/affaan-m/ECC',[['C','/plugin marketplace add https://github.com/affaan-m/ECC\n/plugin install ecc@ecc']],'Use this plugin path only; do not also run the full manual install.'],
+['office','Karpathy Skills','Rule keeper','A set of coding principles and working rules inspired by Andrej Karpathy.','github.com/multica-ai/andrej-karpathy-skills',[['C','/plugin marketplace add forrestchang/andrej-karpathy-skills\n/plugin install andrej-karpathy-skills@karpathy-skills']],'The old owner path redirects to the current repository.'],
+['office','Caveman','Token saver','Encourages concise answers and lower-noise output from an agent.','github.com/JuliusBrussee/caveman',[['C','/plugin marketplace add JuliusBrussee/caveman\n/plugin install caveman@caveman']],''],
+['office','Claude-Mem','Memory','Stores useful context between coding-agent sessions.','github.com/thedotmack/claude-mem',[['C','/plugin marketplace add thedotmack/claude-mem\n/plugin install claude-mem']],'Restart Claude Code afterwards. npm install -g claude-mem alone does not install the plugin hooks.'],
+['office','I Have ADHD','Straight talker','Offers a direct, action-oriented response style that leads with the next step.','github.com/ayghri/i-have-adhd',[['T','claude plugin marketplace add ayghri/i-have-adhd\nclaude plugin install i-have-adhd@i-have-adhd'],['C','/i-have-adhd']],'Start a new session, then invoke it.'],
+['office','Agent Skills','Skills handbook','The open Agent Skills format and documentation for building reusable SKILL.md skills.','github.com/agentskills/agentskills',[['R','Reference / docs. Read the format guide to create your own skill folder and SKILL.md file.']],'This is the format and documentation site, not a plugin to install.']];
+const TK_KIND={C:['INSIDE CLAUDE CODE','Type it in an active Claude Code session'],T:['TERMINAL','Run it in Terminal / PowerShell'],R:['README FIRST','Has extra dependencies; follow the upstream instructions']};
+function tkState(){const v=ls.get('tk_state',{});return v&&typeof v==='object'?v:{}}
+function tkSave(o){ls.set('tk_state',o)}
+function toolsView(){const team=S.tkTeam||'all',qy=(S.tkQ||'').toLowerCase(),st=tkState(),flt=S.tkF||'all';
+  const list=TK.map(function(t,i){return {t:t,i:i}}).filter(function(o){const t=o.t;return (team==='all'||t[0]===team)&&(!qy||(t[1]+' '+t[2]+' '+t[3]).toLowerCase().indexOf(qy)>=0)&&(flt==='all'||(st[t[1]]||'')===flt)});
+  const cnt=function(k){return TK.filter(function(t){return st[t[1]]===k}).length};
+  let h='<div class="tk-hero"><div style="font-size:11px;letter-spacing:.12em;font-weight:800;opacity:.75">THE CLAUDE CODE TOOLKIT</div><h2>30 tools. Five teams.</h2><p>One Claude workflow built around the work you actually do. Mostly Claude Code plugins, plus Agent Skills, CLI tools and standalone projects. Each card shows its real setup route.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;position:relative;z-index:1"><span class="tk-in" style="background:#F2C6CE">Don’t install all 30. Start with one.</span><span class="tk-in" style="background:rgba(255,255,255,.18);color:#fff">Install steps checked 29 Nov 2026</span></div></div>';
+  h+='<div class="tk-teams">'+[['all','All 30']].concat(TK_TEAMS.map(function(x){return [x[0],x[1]+' team']})).map(function(x){return '<button data-tkt="'+x[0]+'" class="'+(team===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div>';
+  h+='<div class="card" style="padding:12px 14px;margin-bottom:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input class="in" id="tkQ" placeholder="Search tools…" value="'+esc(S.tkQ||'')+'" style="flex:1;min-width:180px;margin:0"><div class="tk-teams" style="margin:0">'+[['all','Any status'],['try','Want to try · '+cnt('try')],['done','Installed · '+cnt('done')],['skip','Not needed · '+cnt('skip')]].map(function(x){return '<button data-tkf="'+x[0]+'" class="'+(flt===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div></div>';
+  if(team!=='all'){const T=TK_TEAMS.find(function(x){return x[0]===team});h+='<div class="card" style="margin-bottom:12px;background:'+T[4]+'"><b style="font-family:var(--serif);font-size:20px">The '+T[1]+' team · '+T[2]+'</b><div class="note" style="margin:4px 0 0;color:#4A463F">'+T[3]+'</div></div>'}
+  h+=list.length?'<div class="tk-grid">'+list.map(function(o){const t=o.t,T=TK_TEAMS.find(function(x){return x[0]===t[0]});const s=st[t[1]]||'';
+    return '<div class="tk-card"><span class="tag" style="background:'+T[4]+'">'+esc(T[1].toUpperCase())+' · '+esc(t[2].toUpperCase())+'</span><h4>'+esc(t[1])+'</h4><p>'+esc(t[3])+'</p>'+
+      t[5].map(function(sp,j){const K=TK_KIND[sp[0]];return '<div class="tk-step"><small>'+K[0]+(sp[0]!=='R'||/\n|clone/.test(sp[1])?'<button class="tkc" data-tkc="'+o.i+'|'+j+'">Copy</button>':'')+'</small><code>'+esc(sp[1])+'</code></div>'}).join('')+
+      (t[6]?'<div class="tk-note">'+esc(t[6])+'</div>':'')+(t[7]?'<span class="tk-in">✓ '+esc(t[7])+'</span>':'')+
+      '<div class="tk-foot"><button class="tk-st'+(s==='try'?' on':'')+'" data-tks="'+o.i+'|try">Want to try</button><button class="tk-st'+(s==='done'?' on':'')+'" data-tks="'+o.i+'|done">Installed</button><button class="tk-st'+(s==='skip'?' on':'')+'" data-tks="'+o.i+'|skip">Not needed</button><button class="tk-st" data-tko="'+o.i+'" style="margin-left:auto">Repository ↗</button></div></div>'}).join('')+'</div>':'<div class="empty"><span class="e">🧰</span>No tools match.</div>';
+  h+='<div class="tk-grid" style="margin-top:16px"><div class="card"><h3 class="sec" style="margin-top:0">How to read the install lines</h3>'+Object.keys(TK_KIND).map(function(k){return '<div style="padding:7px 0;border-top:1px solid var(--line);font-size:13px"><b>'+TK_KIND[k][0]+'</b><div class="note" style="margin:2px 0 0">'+TK_KIND[k][1]+'</div></div>'}).join('')+'<div class="note" style="margin:8px 0 0">Links go to the upstream projects. Install one tool, start a fresh session if the README asks, and test it on a small task before adding more.</div></div>'+
+    '<div class="card"><h3 class="sec" style="margin-top:0">The final checklist</h3><ol style="margin:0;padding-left:18px;font-size:13.5px;line-height:1.6"><li><b>Check the environment.</b> Install Node.js, Python, uv, Bun or FFmpeg only when that project needs it.</li><li><b>Review access and code.</b> Read the README, permissions and any hooks, MCP or server setup. Plugins can read or change project files under the permissions you grant.</li><li><b>Avoid duplicate installs.</b> One install method per tool and per coding agent.</li><li><b>Restart when told to.</b> Some plugins load only at session start.</li></ol></div>'+
+    '<div class="card"><h3 class="sec" style="margin-top:0">Important clarifications</h3><ul class="cc-ul" style="font-size:13px"><li><b>GSD:</b> the old repository is archived; this guide links its successor, GSD Core.</li><li><b>Agent Skills:</b> a format and documentation site, not a plugin.</li><li><b>OpenMontage and PPT Master:</b> full projects with dependencies. Follow their README.</li><li><b>Agent Reach:</b> use the GitHub release installer. The similarly named PyPI package is not this project.</li></ul></div></div>';
+  h+='<div class="note" style="margin:12px 2px 0">Source: “The Claude Code Toolkit” resource guide by The Automation Guy (theautomationguy.ai). Your “want to try / installed” marks are saved on this device.</div>';
+  return h}
+function bindTools(){const m=document.querySelector('main');if(!m)return;
+  $$('[data-tkt]',m).forEach(function(b){b.onclick=function(){S.tkTeam=b.dataset.tkt;render(true)}});
+  $$('[data-tkf]',m).forEach(function(b){b.onclick=function(){S.tkF=b.dataset.tkf;render(true)}});
+  const qi=$('#tkQ',m);if(qi){qi.onkeydown=function(e){if(e.key==='Enter'){S.tkQ=qi.value;render(true)}};qi.onchange=function(){S.tkQ=qi.value;render(true)}}
+  $$('[data-tkc]',m).forEach(function(b){b.onclick=function(){const p=b.dataset.tkc.split('|');const code=TK[Number(p[0])][5][Number(p[1])][1];try{navigator.clipboard.writeText(code);b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)}catch(e){toast('Copy failed')}}});
+  $$('[data-tks]',m).forEach(function(b){b.onclick=function(){const p=b.dataset.tks.split('|');const nm=TK[Number(p[0])][1];const st=tkState();st[nm]=st[nm]===p[1]?'':p[1];tkSave(st);render(true)}});
+  $$('[data-tko]',m).forEach(function(b){b.onclick=function(){openExternal('https://'+TK[Number(b.dataset.tko)][4])}})}
 
 /* ===== AI Search & Blogs ===== */
 async function seoInvoke(body){const r=await sb.functions.invoke('seo-ai',{body:body});let d=r.data;if(r.error){try{d=await r.error.context.json()}catch(x){d={error:r.error.message}}}if(d&&d.error)throw new Error(d.error);return d}
