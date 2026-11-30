@@ -4,7 +4,7 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 
 // deno-lint-ignore-file no-explicit-any
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key, x-ai-key", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 const G = "https://graph.facebook.com/v25.0";
 const TH = "https://graph.threads.net/v1.0";
@@ -225,6 +225,54 @@ async function syncAll(only?: number) {
   const { data } = await q; const res = [];
   for (const a of data || []) res.push(await syncOne(a));
   return res;
+}
+
+
+// ---------- REEL FACTORY (called by n8n "Putchi · Reel Factory") ----------
+const SHOP = "theputchi.com";
+async function factoryBrief(n: number) {
+  let all: any[] = [];
+  for (let p = 1; p <= 4; p++) { try { const r = await fetch(`https://${SHOP}/products.json?limit=250&page=${p}`, { headers: { "User-Agent": "Mozilla/5.0 PutchiReelFactory" }, signal: AbortSignal.timeout(15000) }); if (!r.ok) break; const ps = (await r.json()).products || []; all = all.concat(ps); if (ps.length < 250) break; } catch (_) { break; } }
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const { data: used } = await admin.from("social_queue").select("title,first_comment,media").gte("created_at", since).limit(500);
+  const usedTxt = JSON.stringify(used || []).toLowerCase();
+  const { data: sold } = await admin.from("shop_products_daily").select("title,units").gte("day", istDay(30)).limit(5000);
+  const units: Record<string, number> = {}; (sold || []).forEach((r: any) => { const k = String(r.title || "").toLowerCase(); units[k] = (units[k] || 0) + (Number(r.units) || 0); });
+  const ok = all.filter((p: any) => (p.images || []).length >= 3 && (p.variants || []).some((v: any) => v.available !== false) && !usedTxt.includes(String(p.handle).toLowerCase()) && Number(p.variants?.[0]?.price) > 50);
+  const best = [...ok].sort((a, b) => (units[String(b.title).toLowerCase()] || 0) - (units[String(a.title).toLowerCase()] || 0));
+  const newest = [...ok].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const pick: any[] = [];
+  const order = [best, newest]; let i = 0;
+  while (pick.length < n && (best.length || newest.length) && i < 50) { const src = order[pick.length % 2]; const p = src.find((x: any) => !pick.includes(x)) || (order[(pick.length + 1) % 2]).find((x: any) => !pick.includes(x)); if (!p) break; pick.push(p); i++; }
+  // best posting hours from our own Instagram history (IST)
+  const { data: ps } = await admin.from("social_posts").select("posted_at,views,reach,likes").gte("posted_at", new Date(Date.now() - 120 * 864e5).toISOString()).limit(1000);
+  const hrs: Record<number, { n: number; v: number }> = {}; (ps || []).forEach((p: any) => { const h = new Date(new Date(p.posted_at).getTime() + 5.5 * 3600e3).getUTCHours(); const o = hrs[h] || (hrs[h] = { n: 0, v: 0 }); o.n++; o.v += Number(p.views || p.reach || p.likes || 0); });
+  let top = Object.entries(hrs).filter(([, o]) => o.n >= 2).sort((a, b) => b[1].v / b[1].n - a[1].v / a[1].n).map(([h]) => Number(h)).filter((h) => h >= 8 && h <= 22);
+  const hours: number[] = []; for (const h of top) { if (hours.every((x) => Math.abs(x - h) >= 4)) hours.push(h); if (hours.length >= n) break; }
+  for (const d of [13, 20, 10, 17, 22]) { if (hours.length >= n) break; if (hours.every((x) => Math.abs(x - d) >= 3)) hours.push(d); }
+  hours.sort((a, b) => a - b);
+  const day = istDay(-1);
+  const { data: accs } = await admin.from("social_accounts").select("id,platform").in("platform", ["instagram", "facebook", "youtube"]);
+  let playbook = ""; try { const j = JSON.parse(await setting("social_playbook", "") || "{}"); playbook = [...(j.what_works || []), ...(j.hooks || [])].slice(0, 10).map((x: any) => typeof x === "string" ? x : (x.rule || x.text || JSON.stringify(x))).join("\n"); } catch (_) { /* */ }
+  let music: string[] = []; try { music = JSON.parse(await setting("social_music_urls", "[]")); } catch (_) { /* */ }
+  const strip = (h: string) => String(h || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600);
+  return {
+    items: pick.map((p: any, k: number) => { const v = p.variants?.[0] || {}; const price = Number(v.price) || 0, cmp = Number(v.compare_at_price) || 0; const h = hours[k % hours.length];
+      return { handle: p.handle, title: p.title, type: p.product_type, url: `https://${SHOP}/products/${p.handle}`, price, mrp: cmp > price ? cmp : null, off_pct: cmp > price ? Math.round((1 - price / cmp) * 100) : 0, description: strip(p.body_html), images: (p.images || []).slice(0, 6).map((im: any) => im.src), new_launch: Date.now() - new Date(p.created_at).getTime() < 21 * 864e5, slot: new Date(`${day}T${String(h).padStart(2, "0")}:00:00+05:30`).toISOString(), slot_label: `${day} ${h}:00 IST`, music_url: music.length ? music[(k + new Date().getDate()) % music.length] : null }; }),
+    account_ids: (accs || []).map((a: any) => a.id),
+    playbook, hashtags: await setting("social_hashtags", ""), brand_notes: (await setting("social_notes", "")).slice(0, 1500),
+  };
+}
+async function factoryAdd(b: any) {
+  const src = String(b.video_url || ""); if (!/^https:\/\//.test(src)) throw new Error("video_url missing");
+  let url = src;
+  try { const r = await fetch(src, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const buf = new Uint8Array(await r.arrayBuffer()); const path = `autopilot/${istDay(0)}/${String(b.handle || "reel").replace(/[^a-z0-9-]/gi, "").slice(0, 60)}-${Date.now()}.mp4`; const up = await admin.storage.from("social-media").upload(path, buf, { contentType: "video/mp4", cacheControl: "31536000" }); if (!up.error) url = admin.storage.from("social-media").getPublicUrl(path).data.publicUrl; } } catch (_) { /* keep renderer URL */ }
+  const { data: accs } = await admin.from("social_accounts").select("id,platform").in("platform", ["instagram", "facebook", "youtube"]);
+  const ids = (b.account_ids?.length ? b.account_ids : (accs || []).map((a: any) => a.id)).map(Number);
+  const row = { title: ("🤖 " + String(b.title || "Reel")).slice(0, 120), kind: "reel", caption: String(b.caption || "").slice(0, 2200), first_comment: b.first_comment ? String(b.first_comment).slice(0, 2000) : null, media: [{ type: "video", url, autopilot: true, handle: b.handle || null, story: true }], cover_url: b.cover_url || null, account_ids: ids, scheduled_at: b.slot || null, status: "draft" };
+  const { data, error } = await admin.from("social_queue").insert(row).select("id").single(); if (error) throw error;
+  await notifySocial("🤖 New reel ready to approve", `${String(b.title || "Reel").slice(0, 80)}. Planned for ${b.slot_label || "tomorrow"}. Open it, watch it, tap Approve.`, "q" + data.id);
+  return data.id;
 }
 
 // ---------- PUBLISHING ----------
@@ -934,6 +982,14 @@ Deno.serve(async (req) => {
   try {
     const b = await req.json().catch(() => ({}));
     let uid: string | null = null; let isMgr = false;
+    const aik = req.headers.get("x-ai-key");
+    if (aik) {
+      if (aik !== await secret("ai_hook_key")) return J({ error: "bad key" }, 401);
+      const a = String(b.action || "");
+      if (a === "factory_brief") return J({ ok: true, ...(await factoryBrief(Math.min(Math.max(Number(b.count) || 2, 1), 4))) });
+      if (a === "factory_add") return J({ ok: true, id: await factoryAdd(b) });
+      return J({ error: "unknown action" }, 400);
+    }
     const cron = req.headers.get("x-cron-key");
     if (cron) { if (cron !== await secret("cron_key")) return J({ error: "bad key" }, 401); isMgr = true; }
     else {
