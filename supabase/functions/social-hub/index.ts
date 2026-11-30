@@ -249,6 +249,7 @@ async function factoryBrief(n: number) {
   const hrs: Record<number, { n: number; v: number }> = {}; (ps || []).forEach((p: any) => { const h = new Date(new Date(p.posted_at).getTime() + 5.5 * 3600e3).getUTCHours(); const o = hrs[h] || (hrs[h] = { n: 0, v: 0 }); o.n++; o.v += Number(p.views || p.reach || p.likes || 0); });
   let top = Object.entries(hrs).filter(([, o]) => o.n >= 2).sort((a, b) => b[1].v / b[1].n - a[1].v / a[1].n).map(([h]) => Number(h)).filter((h) => h >= 8 && h <= 22);
   const hours: number[] = []; for (const h of top) { if (hours.every((x) => Math.abs(x - h) >= 4)) hours.push(h); if (hours.length >= n) break; }
+  if (hours.length >= 2 && hours.every((h) => h < 18)) hours[hours.length - 1] = 20;
   for (const d of [13, 20, 10, 17, 22]) { if (hours.length >= n) break; if (hours.every((x) => Math.abs(x - d) >= 3)) hours.push(d); }
   hours.sort((a, b) => a - b);
   const day = istDay(-1);
@@ -257,7 +258,7 @@ async function factoryBrief(n: number) {
   let music: string[] = []; try { music = JSON.parse(await setting("social_music_urls", "[]")); } catch (_) { /* */ }
   const strip = (h: string) => String(h || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600);
   return {
-    items: pick.map((p: any, k: number) => { const v = p.variants?.[0] || {}; const price = Number(v.price) || 0, cmp = Number(v.compare_at_price) || 0; const h = hours[k % hours.length];
+    items: pick.map((p: any, k: number) => { const v = p.variants?.[0] || {}; const price = Math.round(Number(v.price) || 0), cmp = Math.round(Number(v.compare_at_price) || 0); const h = hours[k % hours.length];
       return { handle: p.handle, title: p.title, type: p.product_type, url: `https://${SHOP}/products/${p.handle}`, price, mrp: cmp > price ? cmp : null, off_pct: cmp > price ? Math.round((1 - price / cmp) * 100) : 0, description: strip(p.body_html), images: (p.images || []).slice(0, 6).map((im: any) => im.src), new_launch: Date.now() - new Date(p.created_at).getTime() < 21 * 864e5, slot: new Date(`${day}T${String(h).padStart(2, "0")}:00:00+05:30`).toISOString(), slot_label: `${day} ${h}:00 IST`, music_url: music.length ? music[(k + new Date().getDate()) % music.length] : null }; }),
     account_ids: (accs || []).map((a: any) => a.id),
     playbook, hashtags: await setting("social_hashtags", ""), brand_notes: (await setting("social_notes", "")).slice(0, 1500),
