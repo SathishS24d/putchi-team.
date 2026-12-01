@@ -276,6 +276,64 @@ async function factoryAdd(b: any) {
   return data.id;
 }
 
+
+// ---------- REEL FACTORY, server version (replaces the n8n workflow) ----------
+const REEL_SYS = `You write short Instagram Reels for Putchi, an Indian maternity, feeding and mom-and-kid fashion brand (theputchi.com). The reel is made from the product's real photos with bold text on screen, so every word must work as on-screen text.
+Rules:
+- Hook (on screen for the first 2.5 seconds): max 7 words. Stop the scroll for a pregnant or new mother in India. Use a feeling, a problem or a surprise. Never start with the product name. No clickbait lies.
+- Lines: 2 or 3 short on-screen lines, max 7 words each, each one a real benefit of THIS product taken from its description (feeding zip, fabric, fit for the bump, pockets, comfort, occasion). Never invent features.
+- CTA: max 6 words, e.g. "Comment SIZE for the link".
+- Caption: warm, simple English (a little Hinglish is fine), 40 to 90 words, 2 to 4 emojis, end with a clear call to action. Do not write the price. No fake reviews, no medical claims.
+- Hashtags: 6 to 10 relevant hashtags as one line (mix of broad and niche Indian maternity tags).
+- first_comment: one line with the product link.
+- Follow the brand's learned playbook if given.`;
+const REEL_SCHEMA = () => ({ name: "reel", schema: S({ hook: str, lines: arr(str), cta: str, caption: str, hashtags: str, first_comment: str }) });
+function reelRender(p: any, s: any) {
+  const imgs = (p.images || []).slice(0, 5), D = 2.6, total = imgs.length * D;
+  const lines = (s.lines || []).slice(0, Math.max(imgs.length - 2, 1)); const texts = [String(s.hook || p.title).slice(0, 60)].concat(lines);
+  const priceTxt = "₹" + Number(p.price || 0).toLocaleString("en-IN") + (p.mrp ? "  (MRP ₹" + Number(p.mrp).toLocaleString("en-IN") + ")" : "");
+  const els: any[] = [];
+  imgs.forEach((u: string, i: number) => els.push({ type: "image", track: 1, duration: D, source: u, fit: "cover", animations: [{ easing: "linear", type: "scale", scope: "element", start_scale: i % 2 ? "115%" : "100%", end_scale: i % 2 ? "100%" : "115%", fade: false }, ...(i ? [{ time: "start", duration: 0.5, transition: true, type: "fade" }] : [])] }));
+  const box = { type: "text", track: 2, width: "86%", x_alignment: "50%", y_alignment: "50%", font_family: "Montserrat", font_weight: "800", fill_color: "#FFFFFF", background_color: "rgba(47,70,48,0.88)", background_x_padding: "8%", background_y_padding: "5%", background_border_radius: "6%", animations: [{ time: "start", duration: 0.5, type: "text-appear", split: "word" }] };
+  texts.forEach((t: string, i: number) => { if (i < imgs.length - 1) els.push({ ...box, time: i * D + 0.15, duration: D - 0.2, text: String(t).slice(0, 70), y: i === 0 ? "20%" : "78%", font_size: i === 0 ? "8.5 vmin" : "6.5 vmin" }); });
+  els.push({ ...box, time: total - D + 0.15, duration: D - 0.15, text: priceTxt, y: "70%", font_size: "7 vmin", background_color: "rgba(242,198,206,0.95)", fill_color: "#2F4630" });
+  els.push({ ...box, time: total - D + 0.5, duration: D - 0.5, text: String(s.cta || "Shop now · link in bio").slice(0, 40), y: "82%", font_size: "5.5 vmin" });
+  els.push({ type: "text", track: 3, time: 0, duration: total, text: "PUTCHI", y: "6%", x_alignment: "50%", font_family: "Playfair Display", font_weight: "700", font_size: "5 vmin", fill_color: "#FFFFFF", shadow_color: "rgba(0,0,0,0.45)", shadow_blur: "2 vmin", letter_spacing: "40%" });
+  if (p.music_url) els.push({ type: "audio", track: 4, time: 0, duration: total, source: p.music_url, volume: "70%", audio_fade_out: 1 });
+  return { output_format: "mp4", width: 1080, height: 1920, frame_rate: 30, duration: total, elements: els };
+}
+async function factoryRun(count: number) {
+  const ck = await secret("creatomate_key"); if (!ck) throw new Error("Add your Creatomate API key in Social Media → Reel Factory first");
+  const br = await factoryBrief(count); const pend: any[] = JSON.parse(await setting("reel_factory_pending", "[]") || "[]"); const made: string[] = [];
+  for (const p of br.items) {
+    try {
+      const sc = JSON.parse(await ai({ instructions: REEL_SYS, input: `PRODUCT: ${p.title}\nTYPE: ${p.type || ""}\nNEW LAUNCH: ${p.new_launch ? "yes" : "no"}\nLINK: ${p.url}\nDESCRIPTION: ${p.description}\n\nBRAND PLAYBOOK (learned from our own best reels):\n${br.playbook || "none yet"}\n\nWrite the reel.`, schema: REEL_SCHEMA(), effort: "low" }));
+      const r = await fetch("https://api.creatomate.com/v1/renders", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + ck }, body: JSON.stringify({ source: reelRender(p, sc) }) });
+      const j = await r.json().catch(() => null); if (!r.ok) throw new Error("Creatomate " + r.status + ": " + JSON.stringify(j).slice(0, 160));
+      const rd = Array.isArray(j) ? j[0] : j; const tags = String(sc.hashtags || "").trim();
+      pend.push({ render_id: rd.id, at: now(), handle: p.handle, title: p.title, slot: p.slot, slot_label: p.slot_label, cover_url: (p.images || [])[0] || null, caption: String(sc.caption || p.title).trim() + (tags ? "\n\n" + tags : ""), first_comment: sc.first_comment || ("Shop: " + p.url) });
+      made.push(p.title);
+    } catch (e) { await notifySocial("🤖 Reel Factory problem", `${p.title}: ${String((e as Error).message).slice(0, 140)}`, "brief"); }
+  }
+  await admin.from("app_settings").upsert({ key: "reel_factory_pending", value: JSON.stringify(pend), updated_at: now() });
+  await admin.from("app_settings").upsert({ key: "reel_factory_last", value: JSON.stringify({ at: now(), made }), updated_at: now() });
+  return made;
+}
+async function factoryPoll() {
+  const ck = await secret("creatomate_key"); const pend: any[] = JSON.parse(await setting("reel_factory_pending", "[]") || "[]"); if (!pend.length || !ck) return 0;
+  const keep: any[] = []; let done = 0;
+  for (const x of pend) {
+    try {
+      const r = await fetch("https://api.creatomate.com/v1/renders/" + x.render_id, { headers: { Authorization: "Bearer " + ck } }); const j = await r.json().catch(() => ({}));
+      if (j.status === "succeeded" && j.url) { await factoryAdd({ ...x, video_url: j.url, cover_url: j.snapshot_url || x.cover_url }); done++; }
+      else if (j.status === "failed") await notifySocial("🤖 Reel render failed", `${x.title}: ${String(j.error_message || "Creatomate could not make the video").slice(0, 140)}`, "brief");
+      else if (Date.now() - new Date(x.at).getTime() < 3600e3) keep.push(x);
+    } catch (_) { if (Date.now() - new Date(x.at).getTime() < 3600e3) keep.push(x); }
+  }
+  await admin.from("app_settings").upsert({ key: "reel_factory_pending", value: JSON.stringify(keep), updated_at: now() });
+  return done;
+}
+
 // ---------- PUBLISHING ----------
 async function notifySocial(title: string, body: string, ref: string, only?: string | null) {
   const { data: ppl } = await admin.from("profiles").select("id,role,modules,active");
@@ -1029,6 +1087,10 @@ Deno.serve(async (req) => {
     if (act === "autopilot") { if (cron) { bg(autopilot()); return J({ ok: true }); } const id = Number(b.goal_id); const { data: g } = await admin.from("social_goals").select("*").eq("id", id).single(); bg(weekIdeas(g)); return J({ ok: true }); }
     if (act === "review") { const id = Number(b.post_id); bg(reviewPost(id).catch(async (e) => { await admin.from("social_posts").update({ review: { error: String((e as Error).message).slice(0, 300), at: now() } }).eq("id", id); })); return J({ ok: true }); }
     if (act === "review_all") { const chain = Number(b.chain) || 0; bg((async () => { const lim = Math.min(Number(b.limit) || 40, 60); const d = await reviewPending(lim, !!b.force && chain === 0, Date.now() + 65000); if ((d.left || 0) > 0 && chain < 25) await selfCall({ action: "review_all", limit: d.left, chain: chain + 1, then: b.then }); else if (b.then === "manager2") await selfCall({ action: "manager2" }); else await selfCall({ action: "playbook" }); })()); return J({ ok: true }); }
+    if (act === "factory_run") { if (!isMgr) return J({ error: "Only admin or founder" }, 403); if (cron && (await setting("reel_factory_on", "")) !== "1") return J({ ok: true, skipped: "off" });
+      const n = Math.min(Math.max(Number(b.count) || Number(await setting("reel_factory_count", "2")) || 2, 1), 4);
+      bg(factoryRun(n).catch((e) => notifySocial("🤖 Reel Factory problem", String((e as Error).message).slice(0, 160), "brief"))); return J({ ok: true, started: n }); }
+    if (act === "factory_poll") { if (!isMgr) return J({ error: "Not allowed" }, 403); bg(factoryPoll()); return J({ ok: true }); }
     if (act === "manager2") { if (!cron) return J({ error: "Not allowed" }, 403); bg(manager2()); return J({ ok: true }); }
     if (act === "autopilot_goal") { if (!cron) return J({ error: "Not allowed" }, 403); const { data: g } = await admin.from("social_goals").select("*").eq("id", Number(b.goal_id)).single(); if (g) bg(weekIdeas(g)); return J({ ok: true }); }
     if (act === "trends") { bg(trendsAll()); return J({ ok: true }); }
