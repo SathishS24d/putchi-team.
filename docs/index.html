@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Putchi Team</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Putchi Team"><meta name="theme-color" content="#F5F4F0">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="https://tnnfzwzwpunjpjqtxpbf.supabase.co/storage/v1/object/public/web/icon-180.png">
+<style>body{margin:0;background:#F5F4F0;font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;color:#2F4630}.sp{width:34px;height:34px;border:3px solid #dfe6d8;border-top-color:#2F4630;border-radius:50%;animation:r .8s linear infinite;margin:0 auto 14px}@keyframes r{to{transform:rotate(360deg)}}.m{text-align:center;font-size:15px}button{margin-top:14px;border:0;background:#2F4630;color:#fff;border-radius:12px;padding:10px 18px;font-size:15px}</style>
+</head><body><div class="m" id="m"><div class="sp"></div>Opening Putchi Team…</div>
+<script>
+(function(){
+  var SRC='https://tnnfzwzwpunjpjqtxpbf.supabase.co/storage/v1/object/public/web/app.html?v='+Date.now();
+  function patch(h){
+    return h.split("'serviceWorker' in navigator").join("false")
+      .split("document.hidden===false&&sessionStorage").join("false&&sessionStorage")
+      .split("if(initial){box.appendChild(frag);").join("if(initial){while(frag.firstChild)box.appendChild(frag.firstChild);")
+      .split(".msg{max-width:82%;margin:1px 0;").join(".msg{max-width:86%;margin:1px 0;")
+      .split('href="putchi-team-manifest"').join('href="manifest.json"')
+      .split("register('putchi-team-sw'").join("register('sw.js'");
+  }
+  function fail(){document.getElementById('m').innerHTML='Could not open Putchi Team.<br>Check your internet.<br><button onclick="location.reload()">Try again</button>'}
+  fetch(SRC,{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(h){
+    if(h.indexOf('<html')<0)throw 0;document.open();document.write(patch(h));document.close();
+  }).catch(fail);
+})();
+</script></body></html>

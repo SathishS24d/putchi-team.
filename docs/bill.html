@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>E-bill · The Putchi</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#EEF2F0;color:#1C1B19;padding:18px 12px 40px;-webkit-font-smoothing:antialiased}
+.bill{max-width:440px;margin:0 auto;background:#fff;border-radius:18px;box-shadow:0 10px 30px rgba(15,110,98,.10);overflow:hidden}
+.hd{background:#0F6E62;color:#fff;text-align:center;padding:22px 18px 18px}.brand{font-size:24px;font-weight:800;letter-spacing:.5px}.st{font-size:13px;opacity:.9;margin-top:4px;line-height:1.45}
+.tag{display:inline-block;margin-top:12px;background:rgba(255,255,255,.18);border-radius:20px;padding:5px 12px;font-size:11.5px;font-weight:700;letter-spacing:1.2px}
+.sec{padding:14px 18px;border-bottom:1px dashed #DDD8CE}.meta{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;font-size:13px}.meta span{display:block;color:#7A766D;font-size:11px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:2px}.meta b{font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th{text-align:left;color:#7A766D;font-size:11px;text-transform:uppercase;letter-spacing:.6px;font-weight:700;padding-bottom:8px}th.r,td.r{text-align:right}td{padding:9px 0;vertical-align:top;border-top:1px solid #F0EDE7}
+td .v{color:#7A766D;font-size:12px;margin-top:2px}td .mrp{color:#A39E94;text-decoration:line-through;font-size:11.5px}
+.tot{font-size:14px}.tot div{display:flex;justify-content:space-between;padding:4px 0}.tot .g{font-size:20px;font-weight:800;color:#0F6E62;padding-top:10px;margin-top:6px;border-top:2px solid #1C1B19}
+.pts{display:block!important;margin-top:10px;background:#FFF4DA;color:#7A5200;border-radius:12px;padding:12px 14px;text-align:center;line-height:1.5}.pts div{display:block!important;padding:0!important}.pt1{font-size:14.5px}.pt2{font-size:14px;margin-top:2px}.pt3{font-size:12.5px;color:#9A7A3A;margin-top:4px}
+.lg{display:inline-block;background:#fff;border-radius:14px;padding:8px 14px;margin-bottom:10px}.lg img{display:block;max-height:46px;max-width:180px;margin:0}
+.save{margin-top:10px;background:#E7F4F1;color:#0F6E62;border-radius:12px;padding:10px 12px;text-align:center;font-weight:700;font-size:14px}
+.pay{display:flex;justify-content:space-between;font-size:13.5px;padding:3px 0}.ft{padding:18px;text-align:center;font-size:12.5px;color:#7A766D;line-height:1.55}.ft b{color:#1C1B19;font-size:15px;display:block;margin-bottom:4px}
+.ft a{color:#0F6E62;font-weight:700;text-decoration:none}.pol{background:#FAF8F4;border-radius:12px;padding:10px 12px;margin:12px 0 4px;text-align:left;white-space:pre-wrap}.small{font-size:11px;color:#A39E94;margin-top:10px}
+.load{text-align:center;padding:60px 0;color:#7A766D}
+@media print{body{background:#fff;padding:0}.bill{box-shadow:none;border-radius:0}}
+</style></head><body><div id="app"><div class="load">Loading your bill…</div></div>
+<script>
+(function(){
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var inr=function(n){return '₹'+(Math.round((Number(n)||0)*100)/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})};
+var app=document.getElementById('app');
+function notFound(msg){app.innerHTML='<div class="bill"><div class="hd"><div class="brand">The Putchi</div></div><div class="ft"><b>'+(msg||'Bill not found')+'</b>This e-bill link is not valid. Please contact the store.</div></div>'}
+var t=new URLSearchParams(location.search).get('t')||'';
+if(!t){notFound();return}
+fetch('https://tnnfzwzwpunjpjqtxpbf.supabase.co/rest/v1/rpc/get_ebill',{method:'POST',headers:{'Content-Type':'application/json',apikey:'sb_publishable__XmbW0yR9lx_pmrpoKg8tw_A1JG_iqF'},body:JSON.stringify({t:t})})
+.then(function(r){return r.json()}).then(function(raw){
+var d=raw&&raw.bill?raw:(Array.isArray(raw)?raw[0]:(raw&&(raw.get_ebill||raw.data))||raw);
+if(!d||!d.bill){notFound();return}
+var b=d.bill,s=d.store||{};
+var dt=new Date(b.created_at),ist=new Date(dt.getTime()+330*60000),mon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var hh=ist.getUTCHours(),ap=hh>=12?'PM':'AM';hh=hh%12||12;
+var when=ist.getUTCDate()+' '+mon[ist.getUTCMonth()]+' '+ist.getUTCFullYear()+', '+hh+':'+String(ist.getUTCMinutes()).padStart(2,'0')+' '+ap;
+var lines=Array.isArray(b.lines)?b.lines:[];var mrpTotal=0,qty=0;
+var rows=lines.map(function(l){var q=Number(l.qty)||1,p=Number(l.price)||0,m=Number(l.mrp)||0;qty+=q;mrpTotal+=(m>p?m:p)*q;
+  return '<tr><td>'+esc(l.title)+(l.variant?'<div class="v">'+esc(l.variant)+(l.sku?' · '+esc(l.sku):'')+'</div>':(l.sku?'<div class="v">'+esc(l.sku)+'</div>':''))+'</td><td class="r">'+q+'</td><td class="r">'+(m>p?'<div class="mrp">'+inr(m)+'</div>':'')+inr(p)+'</td><td class="r"><b>'+inr(p*q)+'</b></td></tr>'}).join('');
+var sub=Number(b.subtotal)||lines.reduce(function(a,l){return a+(Number(l.price)||0)*(Number(l.qty)||1)},0)||Number(b.amount)||0;
+var disc=Number(b.discount)||0,total=Number(b.amount)||0;var saved=Math.max(0,mrpTotal-sub)+disc+(Number(b.pts_value)||0);
+var payName={cash:'Cash',upi:'UPI / GPay',card:'Card',split:'Split payment',other:'Other'};var pay='';
+if(b.pay_mode==='split'){[['Cash',b.cash_amt],['UPI / GPay',b.upi_amt],['Card',b.card_amt]].forEach(function(x){if(Number(x[1])>0)pay+='<div class="pay"><span>'+x[0]+'</span><b>'+inr(x[1])+'</b></div>'})}
+else pay='<div class="pay"><span>'+(payName[b.pay_mode]||'Paid')+'</span><b>'+inr(total)+'</b></div>';
+document.title='E-bill '+(b.bill_no||'');
+app.innerHTML='<div class="bill">'+
+ '<div class="hd">'+(d.logo?'<div class="lg"><img src="'+esc(d.logo)+'" alt="" onerror="this.parentNode.remove()"></div>':'')+'<div class="brand">'+esc(d.brand||'The Putchi')+'</div>'+
+ '<div class="st"><b>'+esc(s.name||'')+'</b>'+(s.address?'<br>'+esc(s.address):'')+(s.phone?'<br>📞 '+esc(s.phone):'')+(s.gstin?'<br>GSTIN: '+esc(s.gstin):'')+'</div>'+
+ '<div class="tag">E-BILL · TAX INVOICE</div></div>'+
+ '<div class="sec meta"><div><span>Bill no</span><b>'+esc(b.bill_no||'')+'</b></div><div><span>Date</span><b>'+when+'</b></div>'+
+ '<div><span>Customer</span><b>'+esc(b.customer_name||'Walk-in customer')+'</b></div><div><span>Mobile</span><b>'+esc(b.customer_phone||'—')+'</b></div>'+
+ (b.staff?'<div><span>Served by</span><b>'+esc(b.staff)+'</b></div>':'')+'<div><span>Items</span><b>'+(qty||b.units||1)+'</b></div></div>'+
+ '<div class="sec">'+(rows?'<table><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>'+rows+'</tbody></table>':'<div style="font-size:14px">'+esc(b.items||'Purchase')+'</div>')+'</div>'+
+ '<div class="sec tot"><div><span>Sub total</span><span>'+inr(sub)+'</span></div>'+(disc>0?'<div><span>Discount</span><span>− '+inr(disc)+'</span></div>':'')+(Number(b.pts_value)>0?'<div><span>⭐ Loyalty points ('+b.pts_redeemed+')</span><span>− '+inr(b.pts_value)+'</span></div>':'')+
+ '<div class="g"><span>Total</span><span>'+inr(total)+'</span></div><div style="color:#7A766D;font-size:12px;justify-content:flex-end">Inclusive of all taxes</div>'+
+ (saved>0.5?'<div class="save">🎉 You saved '+inr(saved)+' on this purchase</div>':'')+(Number(b.pts_earned)>0||Number(b.pts_balance)>0?'<div class="pts"><div class="pt1">⭐ '+(Number(b.pts_earned)>0?'You earned <b>'+b.pts_earned+' loyalty points</b> on this bill':'Loyalty points')+'</div><div class="pt2">Balance: <b>'+(b.pts_balance||0)+' points</b>'+(s.pt_value?' · worth '+inr((b.pts_balance||0)*Number(s.pt_value)):'')+'</div><div class="pt3">Use them on your next visit to '+esc(s.name||'this store')+'</div></div>':'')+'</div>'+
+ '<div class="sec"><div style="color:#7A766D;font-size:11px;text-transform:uppercase;letter-spacing:.6px;font-weight:700;margin-bottom:6px">Payment</div>'+pay+'</div>'+
+ '<div class="ft"><b>Thank you for shopping with us 💚</b>'+(d.footer?'<div class="pol">'+esc(d.footer)+'</div>':'<div class="pol">Exchange within 7 days with this e-bill and original tags. No cash refunds.</div>')+
+ (d.web?'<div style="margin-top:8px">Shop online: <a href="'+esc(/^https?:/.test(d.web)?d.web:'https://'+d.web)+'">'+esc(String(d.web).replace(/^https?:\/\//,''))+'</a></div>':'')+
+ '<div class="small">This is a computer generated e-bill.</div></div></div>';
+}).catch(function(){notFound('Could not load the bill')});
+})();
+</script></body></html>
