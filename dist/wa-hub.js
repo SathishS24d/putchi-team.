@@ -2664,7 +2664,7 @@ async function mediaInfo(ch, id) {
     return {};
   }
 }
-async function onComment(ch, own, v) {
+async function onComment(ch, own, v, mi0 = null) {
   const cid = String((ch === "instagram" ? v.id : v.comment_id) || "");
   if (!cid) return;
   const text = String((ch === "instagram" ? v.text : v.message) || "");
@@ -2682,15 +2682,15 @@ async function onComment(ch, own, v) {
     if (!parent) return;
     const { data: pm } = await admin.from("wa_messages").select("contact_id").eq("wamid", "c." + parent).maybeSingle();
     if (!pm) return;
-    await admin.from("wa_messages").insert({ contact_id: pm.contact_id, direction: "out", type: "comment_reply", body: text, payload: { comment_id: parent, public: true, from_app: true }, wamid, status: "sent", channel: ch });
+    await admin.from("wa_messages").insert({ contact_id: pm.contact_id, direction: "out", type: "comment_reply", body: text, payload: { comment_id: parent, public: true, from_app: true }, wamid, status: "sent", channel: ch, ...v._at ? { created_at: v._at } : {} });
     return;
   }
   const uid = ch === "instagram" ? String(from.id) : "u:" + String(from.id);
   const { ct, isNew } = await contactFor(ch, uid, { name: from.name, username: from.username });
   if (!ct) return;
-  const mi = mediaId ? await mediaInfo(ch, mediaId) : {};
+  const mi = mi0 || (mediaId ? await mediaInfo(ch, mediaId) : {});
   const payload = { comment_id: cid, parent_id: parent, media_id: mediaId || null, permalink: mi.permalink || null, thumb: mi.thumb || null, caption: mi.caption || null, product: v.media?.media_product_type || null };
-  const ins = await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "in", type: "comment", body: text, payload, wamid, status: "received", channel: ch }).select("id").single();
+  const ins = await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "in", type: "comment", body: text, payload, wamid, status: "received", channel: ch, ...v._at ? { created_at: v._at } : {} }).select("id").single();
   if (ins.error) return;
   const { data: unread } = await admin.rpc("wa_touch_in", { cid: ct.id, preview: "\u{1F4AC} " + text });
   if (isNew) await addEvent(ct.id, ch + "_comment", { text: text.slice(0, 200), permalink: payload.permalink });
@@ -2715,11 +2715,11 @@ async function sendSocial(ct, kind, b, uid) {
   }
   let recipient = null;
   if (isComment) recipient = { comment_id: target.payload.comment_id };
-  else if (ch === "instagram") recipient = { id: ct.ig_id };
+  else if (ch === "instagram" && ct.ig_id && !String(ct.ig_id).startsWith("u:")) recipient = { id: ct.ig_id };
   else if (ct.fb_psid && !String(ct.fb_psid).startsWith("u:")) recipient = { id: ct.fb_psid };
   else {
     const { data: lc } = await admin.from("wa_messages").select("payload").eq("contact_id", ct.id).eq("type", "comment").order("id", { ascending: false }).limit(1).maybeSingle();
-    if (!lc) throw new Error("This person hasn't messaged your page yet, so Facebook doesn't allow a direct message.");
+    if (!lc) throw new Error("This person hasn't messaged you yet, so a direct message isn't allowed. Reply to their comment instead.");
     recipient = { comment_id: lc.payload.comment_id };
   }
   const last = ct.last_inbound_at ? Date.now() - new Date(ct.last_inbound_at).getTime() : Infinity;
@@ -2806,6 +2806,67 @@ async function socialSetup() {
   } else step("Webhooks", false, "Save the Meta App ID and App secret in WhatsApp \u2192 Settings first (same app as Instagram), then tap this again.");
   out.ok = out.steps.every((s) => s.ok);
   return out;
+}
+async function pollSocial(force = false) {
+  const last = Number(await setting("social_poll_at", "0") || 0);
+  if (!force && Date.now() - last < 12e4) return { skipped: true };
+  await put("social_poll_at", String(Date.now()));
+  const out = { instagram: 0, facebook: 0, errors: [] };
+  try {
+    const t = await socialTok("instagram");
+    const since = Number(await setting("social_ig_since", "0") || 0) || Date.now() - 3 * 864e5;
+    let maxTs = since;
+    const md = await graph(`${t.own_id}/media?fields=id,permalink,caption,media_product_type,media_type,thumbnail_url,media_url,timestamp,comments_count&limit=25`, t.token);
+    for (const m of md.data || []) {
+      if (!m.comments_count) continue;
+      const mi = { permalink: m.permalink || null, thumb: m.thumbnail_url || (m.media_type === "VIDEO" ? null : m.media_url) || null, caption: String(m.caption || "").slice(0, 140) };
+      const cm = await graph(`${m.id}/comments?fields=id,text,timestamp,username,from{id,username},replies{id,text,timestamp,username,from{id,username}}&limit=50`, t.token);
+      for (const c of cm.data || []) {
+        const items = [{ ...c, parent_id: null }, ...(c.replies?.data || []).map((r) => ({ ...r, parent_id: c.id }))];
+        for (const it of items) {
+          const ts = new Date(it.timestamp).getTime();
+          if (!(ts > since)) continue;
+          if (ts > maxTs) maxTs = ts;
+          const mine = !!it.username && it.username === await igHandle();
+          const from = mine ? { id: t.own_id, username: it.username } : it.from?.id ? it.from : it.username ? { id: "u:" + it.username, username: it.username } : null;
+          if (!from) continue;
+          await onComment("instagram", t.own_id, { id: it.id, text: it.text, from, parent_id: it.parent_id, media: { id: m.id, media_product_type: m.media_product_type }, _at: new Date(ts).toISOString() }, mi);
+          out.instagram++;
+        }
+      }
+    }
+    await put("social_ig_since", String(maxTs));
+  } catch (e) {
+    out.errors.push("instagram: " + String(e.message).slice(0, 200));
+  }
+  try {
+    const t = await socialTok("facebook");
+    const since = Number(await setting("social_fb_since", "0") || 0) || Date.now() - 3 * 864e5;
+    let maxTs = since;
+    const ps = await graph(`${t.page_id}/posts?fields=id,permalink_url,full_picture,message,comments.limit(50).filter(stream){id,message,created_time,from,parent{id}}&limit=15`, t.token);
+    for (const p of ps.data || []) {
+      const mi = { permalink: p.permalink_url || null, thumb: p.full_picture || null, caption: String(p.message || "").slice(0, 140) };
+      for (const c of p.comments?.data || []) {
+        const ts = new Date(c.created_time).getTime();
+        if (!(ts > since)) continue;
+        if (ts > maxTs) maxTs = ts;
+        if (!c.from?.id) continue;
+        await onComment("facebook", t.page_id, { comment_id: c.id, message: c.message, from: c.from, parent_id: c.parent?.id || null, post_id: p.id, _at: new Date(ts).toISOString() }, mi);
+        out.facebook++;
+      }
+    }
+    await put("social_fb_since", String(maxTs));
+  } catch (e) {
+    out.errors.push("facebook: " + String(e.message).slice(0, 200));
+  }
+  return out;
+}
+var igH = null;
+async function igHandle() {
+  if (igH !== null) return igH;
+  const { data } = await admin.from("social_accounts").select("handle").eq("platform", "instagram").order("id", { ascending: false }).limit(1).maybeSingle();
+  igH = data?.handle || "";
+  return igH;
 }
 
 // supabase/functions/wa-hub/index.ts
@@ -3304,7 +3365,12 @@ Deno.serve(async (req) => {
     if (act === "tick") {
       if (!cron) return J({ error: "cron only" }, 403);
       await tick();
+      bg(pollSocial().catch((e) => console.error("social poll", e)));
       return J({ ok: true });
+    }
+    if (act === "social_poll") {
+      needMgr();
+      return J({ ok: true, ...await pollSocial(true) });
     }
     if (act === "shop_poll") {
       needMgr();
