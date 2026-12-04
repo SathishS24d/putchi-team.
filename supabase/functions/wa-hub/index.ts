@@ -6,6 +6,7 @@ import { razorpayWebhook, sendMenu, shopPoll } from "./commerce.ts";
 import { importShopify } from "./importer.ts";
 import { handleShopifyWebhook, pixel, recompute, registerWebhooks, scopes, syncAll, verifyShopify } from "./shopify.ts";
 import { dailyDateCampaigns, scheduleRetry } from "./engine.ts";
+import { handleSocialWebhook, sendSocial, socialSetup } from "./social.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key, x-api-key, x-shopify-hmac-sha256, x-shopify-topic", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
@@ -14,6 +15,7 @@ const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, 
 async function sendFromApp(contactId: number, kind: "text" | "template" | "media", b: any, uid: string | null) {
   const c = await cfg();
   const ct = await contactById(contactId); if (!ct) throw new Error("Contact not found");
+  if (ct.channel && ct.channel !== "whatsapp") return await sendSocial(ct, kind, b, uid);
   if (kind === "template") return await sendTemplateTo(ct, String(b.name || ""), b.lang || null, b.var_map, b.header_media, { uid, campaignId: b.campaign_id || null });
   if (!ct.last_inbound_at || Date.now() - new Date(ct.last_inbound_at).getTime() > 24 * 3600e3) throw new Error("24-hour window closed. Send an approved template instead.");
   let msg: any, body = "", type: string = kind, payload: any = {};
@@ -308,6 +310,11 @@ Deno.serve(async (req) => {
   if (u.searchParams.get("px")) { let pb: any = {}; try { pb = JSON.parse(raw); } catch (_) { /* */ } if (raw.length > 4000) return J({ ok: false }, 413); try { return J(await pixel(pb)); } catch (_) { return J({ ok: false }); } }
   if (u.searchParams.get("razorpay") || path.endsWith("/razorpay")) { const r = await razorpayWebhook(raw, req.headers.get("x-razorpay-signature")); return new Response(r.status === 200 ? "ok" : "bad", { status: r.status }); }
   let b: any = {}; try { b = JSON.parse(raw || "{}"); } catch (_) { /* */ }
+  if (b.object === "instagram" || b.object === "page") {
+    if (!(await verifySig(raw, req.headers.get("x-hub-signature-256")))) return new Response("bad signature", { status: 401 });
+    bg(handleSocialWebhook(b).catch((e) => console.error("social wh", e)));
+    return new Response("ok", { status: 200 });
+  }
   if (b.object === "whatsapp_business_account") {
     if (!(await verifySig(raw, req.headers.get("x-hub-signature-256")))) return new Response("bad signature", { status: 401 });
     bg(handleWebhook(b));
@@ -373,6 +380,7 @@ Deno.serve(async (req) => {
       bg(syncAll(String(b.step || (b.from_step === "customers" ? "customers" : "orders")), b.cursor || null, Number(b.chain) || 0, selfR, run).catch(async (e: Error) => { const c = JSON.parse((await setting("wa_sync_status", "{}")) || "{}"); await put("wa_sync_status", JSON.stringify({ ...c, state: "error", error: String(e.message).slice(0, 300), at: now() })); }));
       return J({ ok: true, background: true });
     }
+    if (act === "social_setup") { needMgr(); return J({ ok: true, ...(await socialSetup()) }); }
     if (act === "shop_webhooks") { needMgr(); return J({ ok: true, results: await registerWebhooks() }); }
     if (act === "shop_scopes") { return J({ ok: true, scopes: await scopes() }); }
     if (act === "daily") { if (!cron) return J({ error: "cron only" }, 403); return J({ ok: true, date_jobs: await dailyDateCampaigns() }); }

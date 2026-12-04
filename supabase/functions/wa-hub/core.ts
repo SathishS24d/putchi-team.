@@ -194,6 +194,7 @@ export async function recordOut(ct: any, row: any) {
 }
 // Session (24h) message from automation. msg = Cloud API message object (type + body).
 export async function sendBot(ct: any, msg: any, label: string, extra: any = {}) {
+  if (ct?.channel && ct.channel !== "whatsapp") throw new Error("Automations send on WhatsApp only");
   const c = await cfg();
   const wamid = await sendRaw(c, ct.phone, msg);
   let body = "";
@@ -204,6 +205,7 @@ export async function sendBot(ct: any, msg: any, label: string, extra: any = {})
   return await recordOut(ct, { type, body, wamid, payload: { bot: label, ...(msg.type === "interactive" ? { interactive: msg.interactive } : {}), ...(extra.payload || {}) }, ...extra.row });
 }
 export async function sendTemplateTo(ct: any, name: string, lang: string | null, vm: any, headerMedia: string | null, opts: { uid?: string | null; campaignId?: number | null; ctx?: any; force?: boolean } = {}) {
+  if (ct?.channel && ct.channel !== "whatsapp") throw new Error("Templates are WhatsApp-only — this contact is on " + ct.channel);
   const c = await cfg();
   const tpl = await getTemplate(name, lang); if (!tpl) throw new Error("Template not found. Sync templates first.");
   if (tpl.status !== "APPROVED") throw new Error("Template is " + String(tpl.status).toLowerCase() + ", not approved yet.");
