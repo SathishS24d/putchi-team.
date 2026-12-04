@@ -2693,6 +2693,12 @@ async function onComment(ch, own, v, mi0 = null) {
   const ins = await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "in", type: "comment", body: text, payload, wamid, status: "received", channel: ch, ...v._at ? { created_at: v._at } : {} }).select("id").single();
   if (ins.error) return;
   const { data: unread } = await admin.rpc("wa_touch_in", { cid: ct.id, preview: "\u{1F4AC} " + text });
+  if (v._at) {
+    const { data: lm } = await admin.from("wa_messages").select("created_at,direction").eq("contact_id", ct.id).order("created_at", { ascending: false }).limit(20);
+    const lastAny = lm?.[0]?.created_at;
+    const lastIn = (lm || []).find((x) => x.direction === "in")?.created_at;
+    if (lastAny) await admin.from("wa_contacts").update({ last_msg_at: lastAny, ...lastIn ? { last_inbound_at: lastIn } : {} }).eq("id", ct.id);
+  }
   if (isNew) await addEvent(ct.id, ch + "_comment", { text: text.slice(0, 200), permalink: payload.permalink });
   if (Number(unread) === 1) await pingTeam(ct, ch, "\u{1F4AC} " + text);
 }
