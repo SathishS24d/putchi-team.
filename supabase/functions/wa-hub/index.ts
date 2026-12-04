@@ -299,6 +299,12 @@ Deno.serve(async (req) => {
       if (b.reset && ex) { await admin.from("wa_contacts").delete().eq("id", ex.id); }
       if (b.reset) return J({ ok: true });
       if (!ex) await admin.from("wa_contacts").insert({ phone: SIM_PHONE, name: "Simulator", tags: ["test"], source: "manual" });
+      if (b.start_workflow) {
+        const { data: sc } = await admin.from("wa_contacts").select("*").eq("phone", SIM_PHONE).single();
+        await admin.from("wa_contacts").update({ bot_paused_until: null, last_inbound_at: now() }).eq("id", sc.id);
+        await startWorkflow({ ...sc, bot_paused_until: null }, Number(b.start_workflow), { order_id: "TEST1042", order_name: "#1042", _event: { order_name: "#1042", total: 1499, items: "1× Feeding Kurti", cod: true } });
+        return J({ ok: true, contact_id: sc.id });
+      }
       const m: any = { from: SIM_PHONE.replace("+", ""), id: "sim.in." + randId(12), timestamp: String(Math.floor(Date.now() / 1000)) };
       if (b.reply_id) { m.type = "interactive"; m.interactive = { type: String(b.reply_id).includes(":") && b.list ? "list_reply" : "button_reply", [b.list ? "list_reply" : "button_reply"]: { id: b.reply_id, title: b.text || "" } }; }
       else if (b.button) { m.type = "button"; m.button = { text: b.text, payload: b.text }; if (b.context) m.context = { id: b.context }; }
