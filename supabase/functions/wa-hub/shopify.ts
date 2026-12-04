@@ -123,6 +123,7 @@ export async function syncAll(step: string, cursor: string | null, chain: number
     // abandoned checkouts + store customers + recompute everybody
     try { await admin.rpc("wa_import_local"); } catch (_) { /* */ }
     await admin.rpc("wa_recompute_all");
+    try { await admin.rpc("wa_backfill_events"); } catch (_) { /* */ }
     const { count: oc } = await admin.from("shop_orders").select("id", { count: "exact", head: true });
     const { count: cc } = await admin.from("wa_contacts").select("id", { count: "exact", head: true });
     await put("wa_sync_status", JSON.stringify({ ...st, state: "done", step: "done", orders_total: oc, contacts_total: cc, at: now() }));
@@ -184,6 +185,7 @@ export async function attribute(contactId: number, orderId: string, total: numbe
   }
 }
 async function newOrder(cid: number, r: any, p: any) {
+  if (r.created_at && Date.now() - new Date(r.created_at).getTime() > 48 * 3600e3) return; // old order seen during sync: history only, no live triggers
   const { data: seenE } = await admin.from("wa_events").select("id").eq("contact_id", cid).eq("name", "order_placed").eq("props->>order_id", r.id).limit(1);
   if (seenE?.length) return;
   await fire(cid, "order_placed", p, "op:" + r.id);
