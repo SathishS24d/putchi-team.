@@ -649,7 +649,12 @@ async function syncAll(step, cursor, chain, selfCall2, run = null) {
   const { shop: s, token } = await shop();
   const deadline = Date.now() + 4e4;
   const st = JSON.parse(await setting("wa_sync_status", "{}") || "{}");
-  if (run && st.run && st.run !== run) return;
+  const stale = async () => {
+    const c = JSON.parse(await setting("wa_sync_status", "{}") || "{}");
+    return (c.run || null) !== (run || null) || c.state === "stopped";
+  };
+  if ((st.run || null) !== (run || null) || st.state === "stopped") return;
+  st.run = run;
   if (step === "orders") {
     let custOk = await setting("wa_import_min") !== "1";
     do {
@@ -671,6 +676,7 @@ async function syncAll(step, cursor, chain, selfCall2, run = null) {
       st.step = "orders";
       st.at = now();
       st.cursor = d.orders.pageInfo.hasNextPage ? d.orders.pageInfo.endCursor : null;
+      if (await stale()) return;
       await put("wa_sync_status", JSON.stringify(st));
       cursor = d.orders.pageInfo.hasNextPage ? d.orders.pageInfo.endCursor : null;
     } while (cursor && Date.now() < deadline);
@@ -701,6 +707,7 @@ async function syncAll(step, cursor, chain, selfCall2, run = null) {
           st.customers = (st.customers || 0) + 1;
         }
         cursor = d.customers.pageInfo.hasNextPage ? d.customers.pageInfo.endCursor : null;
+        if (await stale()) return;
         await put("wa_sync_status", JSON.stringify({ ...st, state: "running", step: "customers", cursor, at: now() }));
       } while (cursor && Date.now() < deadline);
     } catch (e) {
