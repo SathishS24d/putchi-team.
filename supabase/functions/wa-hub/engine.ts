@@ -145,9 +145,54 @@ async function assignTo(ct: any, uid: string | null, why: string) {
 }
 
 // ================= workflows =================
+const WFS_DEF = { followup_on: false, followup_text: "Hey, it seems like you are busy at the moment, just a friendly reminder to get back to us whenever you are ready. We're here to assist you!", followup_min: 60, idle_on: true, idle_min: 1435 };
+export const getWfSettings = () => settingJ("wa_wf_settings", WFS_DEF);
+// safe arithmetic: numbers, + - * / ( ) — no eval
+export function calcSafe(expr: string): number | null {
+  const t = String(expr || "").replace(/\s+/g, "").match(/\d+(?:\.\d+)?|[()+\-*/]/g); if (!t || !t.length) return null;
+  let i = 0;
+  const peek = () => t[i]; const take = () => t[i++];
+  const factor = (): number => { const x = take(); if (x === "(") { const v = expr2(); if (take() !== ")") throw new Error("bracket"); return v; } if (x === "-") return -factor(); if (x === "+") return factor(); const n = Number(x); if (!isFinite(n)) throw new Error("num"); return n; };
+  const term = (): number => { let v = factor(); while (peek() === "*" || peek() === "/") { const o = take(); const r = factor(); v = o === "*" ? v * r : (r === 0 ? NaN : v / r); } return v; };
+  const expr2 = (): number => { let v = term(); while (peek() === "+" || peek() === "-") { const o = take(); const r = term(); v = o === "+" ? v + r : v - r; } return v; };
+  try { const v = expr2(); return i === t.length && isFinite(v) ? Math.round(v * 100) / 100 : null; } catch (_) { return null; }
+}
+function ruleCheck(r: any, t: string, x: any): string | null {
+  const ty = r.type || "text";
+  let v: string | null = validate(ty === "time" ? "text" : ty, t, x);
+  if (ty === "time") v = /^([01]?\d|2[0-3])[:.]?([0-5]\d)?\s*(am|pm)?$/i.test(t.trim()) ? t.trim() : null;
+  if (ty === "document") v = ["document", "image"].includes(x.type) ? (t || x.type) : null;
+  if (v === null) return null;
+  const c = r.cond, w = r.value;
+  if (!c || w === "" || w == null) return v;
+  if (ty === "number") { const n = Number(v), m = Number(w);
+    const ok = c === "gt" ? n > m : c === "lt" ? n < m : c === "gte" ? n >= m : c === "lte" ? n <= m : c === "eq" ? n === m : true; return ok ? v : null; }
+  if (c === "min_len") return v.length >= Number(w) ? v : null;
+  if (c === "max_len") return v.length <= Number(w) ? v : null;
+  if (c === "contains") return v.toLowerCase().includes(String(w).toLowerCase()) ? v : null;
+  return v;
+}
+async function saveAnswer(s: any, wf: any, ct: any, node: any, nodeId: string, value: string, save: any, vars: any) {
+  if (save?.key) {
+    if (save.target === "var") vars[save.key] = value;
+    else if (["name", "email"].includes(save.key)) { await admin.from("wa_contacts").update({ [save.key]: value }).eq("id", ct.id); ct[save.key] = value; vars[save.key] = value; }
+    else { ct.traits = { ...(ct.traits || {}), [save.key]: value }; await admin.from("wa_contacts").update({ traits: ct.traits }).eq("id", ct.id); vars[save.key] = value; }
+  }
+  try { await admin.from("wa_wf_answers").insert({ session_id: s.id, workflow_id: wf.id, contact_id: ct.id, node_id: nodeId, question: String(node.data?.text || node.type).slice(0, 500), answer: String(value).slice(0, 2000) }); } catch (_) { /* optional */ }
+}
+async function waitAt(s: any, nodeId: string, waiting: string, vars: any) {
+  const ws = await getWfSettings();
+  const up: any = { node_id: nodeId, waiting, vars, updated_at: now() };
+  if (ws.idle_on) up.expires_at = new Date(Date.now() + Math.max(5, Number(ws.idle_min) || 1435) * 60000).toISOString();
+  await admin.from("wa_wf_sessions").update(up).eq("id", s.id);
+  if (ws.followup_on && waiting !== "timer") await admin.from("wa_jobs").insert({ kind: "wf_followup", run_at: new Date(Date.now() + Math.max(1, Number(ws.followup_min) || 60) * 60000).toISOString(), payload: { session_id: s.id, node: nodeId, at: now() } });
+}
 async function matchWorkflowTrigger(ct: any, text: string) {
   const { data: wfs } = await admin.from("wa_workflows").select("id,trigger").eq("status", "active");
-  for (const w of wfs || []) { const t = w.trigger || {}; if (t.type === "keyword" && kwMatch(text, t.keywords || [], t.match || "contains")) { await startWorkflow(ct, w.id, {}); return true; } }
+  for (const w of wfs || []) { const t = w.trigger || {};
+    if (t.type === "keyword" && (t.match === "any" || kwMatch(text, t.keywords || [], t.match || "contains"))) {
+      const vars: any = {}; if (t.save?.key) { if (t.save.target === "var") vars[t.save.key] = text; else { ct.traits = { ...(ct.traits || {}), [t.save.key]: text }; await admin.from("wa_contacts").update({ traits: ct.traits }).eq("id", ct.id); } }
+      await startWorkflow(ct, w.id, vars); return true; } }
   return false;
 }
 async function campaignButtonFlow(ct: any, text: string, m: any) {
@@ -159,6 +204,10 @@ async function campaignButtonFlow(ct: any, text: string, m: any) {
   const map = cp?.action?.reply_flows || {};
   const wf = map[text] || map[text.toLowerCase()];
   if (wf) { await startWorkflow(ct, Number(wf), {}); return true; }
+  const { data: wfs } = await admin.from("wa_workflows").select("id,trigger").eq("status", "active");
+  const hit = (wfs || []).find((w: any) => w.trigger?.type === "campaign" && (w.trigger.campaigns || []).map(Number).includes(Number(om.campaign_id)));
+  if (hit) { const vars: any = { button: text }; const sv = hit.trigger.save; if (sv?.key) { if (sv.target === "var") vars[sv.key] = text; else { ct.traits = { ...(ct.traits || {}), [sv.key]: text }; await admin.from("wa_contacts").update({ traits: ct.traits }).eq("id", ct.id); } }
+    await startWorkflow(ct, hit.id, vars); return true; }
   return false;
 }
 export async function startWorkflow(ct: any, wfId: number, vars: any) {
@@ -176,7 +225,7 @@ export async function startWorkflow(ct: any, wfId: number, vars: any) {
 async function continueSession(ct: any, x: any, m: any) {
   const { data: s } = await admin.from("wa_wf_sessions").select("*").eq("contact_id", ct.id).eq("status", "active").maybeSingle();
   if (!s) return false;
-  if (s.expires_at && new Date(s.expires_at) < new Date()) { await admin.from("wa_wf_sessions").update({ status: "expired", updated_at: now() }).eq("id", s.id); return false; }
+  if (s.expires_at && new Date(s.expires_at) < new Date()) { await admin.from("wa_wf_sessions").update({ status: "timed_out", updated_at: now() }).eq("id", s.id); return false; }
   if (!s.waiting) return false;
   const { data: wf } = await admin.from("wa_workflows").select("*").eq("id", s.workflow_id).single();
   if (!wf) return false;
@@ -188,6 +237,7 @@ async function continueSession(ct: any, x: any, m: any) {
   if (s.waiting === "choice") {
     const opts = [...(node.data?.buttons || []), ...(node.data?.list?.rows || [])];
     let hit = opts.find((o: any, i: number) => replyId === `${s.node_id}:${i}` || (o.id && replyId === `${s.node_id}:${o.id}`));
+    if (!hit && node.type === "carousel") { const all = (node.data?.cards || []).flatMap((c: any, ci: number) => (c.buttons || []).filter((b: any) => b.title).map((b: any, bi: number) => ({ id: `c${ci}b${bi}`, title: b.title, next: b.next || node.next }))); hit = all.find((o: any) => replyId === `${s.node_id}:${o.id}`) || all.find((o: any) => norm(o.title) === norm(text)); }
     if (!hit && text) hit = opts.find((o: any) => norm(o.title || "") === norm(text)) || opts.find((_o: any, i: number) => norm(text) === String(i + 1));
     if (!hit) {
       const tries = Number(vars._tries || 0) + 1;
@@ -198,7 +248,29 @@ async function continueSession(ct: any, x: any, m: any) {
     }
     delete vars._tries;
     if (node.data?.var) vars[node.data.var] = hit.title;
-    next = hit.next;
+    if (node.data?.save?.key || node.type === "carousel") await saveAnswer(s, wf, ct, node, s.node_id, hit.title, node.data?.save, vars);
+    next = hit.next || node.next;
+  } else if (s.waiting === "form") {
+    if (x.type !== "form") { await sendBot(ct, { type: "text", text: { body: "Please fill the form above to continue 🙏" } }, "workflow:" + wf.id); return true; }
+    const resp = x.payload?.form || {};
+    for (const mp of (node.data?.map || [])) { const v = resp[mp.field]; if (v == null || !mp.key) continue; await saveAnswer(s, wf, ct, node, s.node_id, String(v), { target: mp.target || "trait", key: mp.key }, vars); }
+    for (const [k, v] of Object.entries(resp)) if (k !== "flow_token") vars["form_" + k] = v;
+    await addEvent(ct.id, "flow_completed", { workflow_id: wf.id, form: node.data?.flow_id || null });
+    next = node.next;
+  } else if (s.waiting === "input" && node.type === "message") {
+    const rules = (node.data?.validation || []).filter((r: any) => r && r.type);
+    let val: string | null = text || (x.type !== "text" ? x.type : null); let err = "";
+    for (const r of rules) { const ok = ruleCheck(r, text, x); if (ok === null) { val = null; err = r.error || "Enter a valid Response"; break; } val = ok; }
+    if (val === null) {
+      const tries = Number(vars._tries || 0) + 1;
+      if (tries > 3) { await endSession(s, wf, ct, vars, "stopped"); return false; }
+      vars._tries = tries; await admin.from("wa_wf_sessions").update({ vars, updated_at: now() }).eq("id", s.id);
+      await sendBot(ct, { type: "text", text: { body: err || "Enter a valid Response" } }, "workflow:" + wf.id);
+      return true;
+    }
+    delete vars._tries;
+    await saveAnswer(s, wf, ct, node, s.node_id, val, node.data?.save, vars);
+    next = node.next;
   } else if (s.waiting === "input") {
     const v = validate(node.data?.validate || "text", text, x);
     if (v === null) {
@@ -210,6 +282,7 @@ async function continueSession(ct: any, x: any, m: any) {
     }
     delete vars._tries;
     vars[node.data?.var || "answer"] = v;
+    try { await admin.from("wa_wf_answers").insert({ session_id: s.id, workflow_id: wf.id, contact_id: ct.id, node_id: s.node_id, question: String(node.data?.text || "").slice(0, 500), answer: String(v).slice(0, 2000) }); } catch (_) { /* */ }
     if (node.data?.save_trait) await admin.from("wa_contacts").update({ traits: { ...(ct.traits || {}), [node.data.save_trait]: v } }).eq("id", ct.id).then(() => { ct.traits = { ...(ct.traits || {}), [node.data.save_trait]: v }; });
     if (node.data?.save_trait === "email" || node.data?.var === "email") await admin.from("wa_contacts").update({ email: v }).eq("id", ct.id);
     if (node.data?.var === "name" && !ct.name) await admin.from("wa_contacts").update({ name: v }).eq("id", ct.id);
@@ -254,19 +327,21 @@ export async function runFrom(ct: any, wf: any, s: any, nodeId: string | null) {
           let msg: any;
           if (btns.length) msg = { type: "interactive", interactive: { type: "button", ...(d.media_url ? { header: { type: d.media_kind || "image", [d.media_kind || "image"]: { link: d.media_url } } } : {}), body: { text: F(d.text) || "Choose an option" }, ...(d.footer ? { footer: { text: d.footer } } : {}), action: { buttons: btns.map((b: any, i: number) => ({ type: "reply", reply: { id: `${nodeId}:${i}`, title: String(b.title).slice(0, 20) } })) } } };
           else if (rows.length) msg = { type: "interactive", interactive: { type: "list", body: { text: F(d.text) || "Choose an option" }, ...(d.footer ? { footer: { text: d.footer } } : {}), action: { button: String(d.list.button || "Options").slice(0, 20), sections: [{ title: String(d.list.title || "Options").slice(0, 24), rows: rows.map((r: any, i: number) => ({ id: `${nodeId}:${i}`, title: String(r.title).slice(0, 24), ...(r.desc ? { description: String(r.desc).slice(0, 72) } : {}) })) }] } } };
+          else if (d.url?.link && d.url?.text) msg = { type: "interactive", interactive: { type: "cta_url", ...(d.media_url && d.media_kind !== "document" ? { header: { type: d.media_kind || "image", [d.media_kind || "image"]: { link: d.media_url } } } : {}), body: { text: F(d.text) || "…" }, action: { name: "cta_url", parameters: { display_text: String(F(d.url.text)).slice(0, 20), url: F(d.url.link) } } } };
           else if (d.media_url) { const k = d.media_kind || "image"; msg = { type: k, [k]: { link: d.media_url, ...(d.text && k !== "audio" ? { caption: F(d.text) } : {}) } }; }
           else msg = { type: "text", text: { body: F(d.text) || "…", preview_url: /https?:/.test(d.text || "") } };
           await sendBot(ct, msg, lbl);
-          if (btns.length || rows.length) { await admin.from("wa_wf_sessions").update({ node_id: nodeId, waiting: "choice", vars, updated_at: now() }).eq("id", s.id); return; }
+          if (btns.length || rows.length) { await waitAt(s, nodeId, "choice", vars); return; }
+          if (d.save?.key || (d.validation || []).length) { await waitAt(s, nodeId, "input", vars); return; }
           nodeId = n.next; break;
         }
         case "ask": {
           await sendBot(ct, { type: "text", text: { body: F(d.text) || "Please reply" } }, lbl);
-          await admin.from("wa_wf_sessions").update({ node_id: nodeId, waiting: "input", vars, updated_at: now() }).eq("id", s.id); return;
+          await waitAt(s, nodeId, "input", vars); return;
         }
         case "template": {
           await sendTemplateTo(ct, d.name, d.lang || null, d.var_map || {}, d.header_media || null, { ctx: { vars, event: vars._event || {}, bot: lbl }, force: true });
-          if ((d.buttons || []).length) { await admin.from("wa_wf_sessions").update({ node_id: nodeId, waiting: "choice", vars, updated_at: now() }).eq("id", s.id); return; }
+          if ((d.buttons || []).length) { await waitAt(s, nodeId, "choice", vars); return; }
           nodeId = n.next; break;
         }
         case "condition": {
@@ -297,10 +372,42 @@ export async function runFrom(ct: any, wf: any, s: any, nodeId: string | null) {
         }
         case "calc": {
           const expr = F(d.expr || "").replace(/[^0-9+\-*/().\s]/g, "");
-          let v: any = ""; try { v = expr ? Function(`"use strict";return (${expr})`)() : ""; } catch (_) { v = ""; }
-          vars[d.var || "result"] = typeof v === "number" ? Math.round(v * 100) / 100 : v; nodeId = n.next; break;
+          const v = calcSafe(expr);
+          const out = v == null ? "" : v;
+          if (d.save?.target === "trait" && d.save.key) { ct.traits = { ...(ct.traits || {}), [d.save.key]: out }; await admin.from("wa_contacts").update({ traits: ct.traits }).eq("id", ct.id); }
+          vars[(d.save?.target === "var" && d.save.key) || d.var || "result"] = out; nodeId = n.next; break;
         }
-        case "clear": { for (const k of (d.vars || [])) delete vars[k]; nodeId = n.next; break; }
+        case "clear": {
+          if (d.mode === "field" && d.value) { const tr = { ...(ct.traits || {}) }; delete tr[d.value]; ct.traits = tr; await admin.from("wa_contacts").update({ traits: tr, ...(["email"].includes(d.value) ? { email: null } : {}) }).eq("id", ct.id); }
+          else if (d.mode === "tag" && d.value) { const tags = (ct.tags || []).filter((t: string) => t !== d.value); await admin.from("wa_contacts").update({ tags }).eq("id", ct.id); ct.tags = tags; }
+          else for (const k of (d.vars || (d.value ? [d.value] : []))) delete vars[k];
+          nodeId = n.next; break;
+        }
+        case "fieldtag": {
+          const tr = { ...(ct.traits || {}) }; const up: any = {};
+          for (const f of (d.fields || [])) { if (!f.key) continue; const v = F(f.value || ""); if (["name", "email"].includes(f.key)) { up[f.key] = v; ct[f.key] = v; } else tr[f.key] = v; }
+          up.traits = tr; ct.traits = tr;
+          const add = (d.tags || []).map(F).filter(Boolean); if (add.length) { up.tags = [...new Set([...(ct.tags || []), ...add])]; ct.tags = up.tags; }
+          await admin.from("wa_contacts").update(up).eq("id", ct.id);
+          for (const v of (d.vars || [])) if (v.key) vars[v.key] = F(v.value || "");
+          nodeId = n.next; break;
+        }
+        case "form": {
+          if (!d.flow_id) throw new Error("No WhatsApp form selected");
+          await sendBot(ct, { type: "interactive", interactive: { type: "flow", body: { text: F(d.text) || "Please fill this form" }, action: { name: "flow", parameters: { flow_message_version: "3", flow_token: "wf_" + s.id, flow_id: String(d.flow_id), flow_cta: String(d.button || "Open form").slice(0, 20), flow_action: d.nav === "data_exchange" ? "data_exchange" : "navigate", ...(d.nav !== "data_exchange" && d.screen ? { flow_action_payload: { screen: d.screen } } : {}) } } } }, lbl);
+          await waitAt(s, nodeId, "form", vars); return;
+        }
+        case "carousel": {
+          const cards = (d.cards || []).filter((c: any) => c.image_url || c.body).slice(0, 10);
+          if (d.text) await sendBot(ct, { type: "text", text: { body: F(d.text) } }, lbl);
+          let anyBtn = false;
+          for (let ci = 0; ci < cards.length; ci++) { const c = cards[ci]; const bs = (c.buttons || []).filter((b: any) => b.title).slice(0, 3);
+            if (bs.length) { anyBtn = true; await sendBot(ct, { type: "interactive", interactive: { type: "button", ...(c.image_url ? { header: { type: "image", image: { link: c.image_url } } } : {}), body: { text: F(c.body) || "…" }, action: { buttons: bs.map((b: any, bi: number) => ({ type: "reply", reply: { id: `${nodeId}:c${ci}b${bi}`, title: String(b.title).slice(0, 20) } })) } } }, lbl); }
+            else if (c.image_url) await sendBot(ct, { type: "image", image: { link: c.image_url, ...(c.body ? { caption: F(c.body) } : {}) } }, lbl);
+            else await sendBot(ct, { type: "text", text: { body: F(c.body) } }, lbl); }
+          if (anyBtn) { n.data.buttons = cards.flatMap((c: any, ci: number) => (c.buttons || []).filter((b: any) => b.title).slice(0, 3).map((b: any, bi: number) => ({ id: `c${ci}b${bi}`, title: b.title, next: b.next || n.next }))); await waitAt(s, nodeId, "choice", vars); return; }
+          nodeId = n.next; break;
+        }
         case "webhook": {
           try {
             const body = d.body ? F(d.body) : JSON.stringify({ contact: { id: ct.id, phone: ct.phone, name: ct.name, traits: ct.traits }, vars });
@@ -318,16 +425,24 @@ export async function runFrom(ct: any, wf: any, s: any, nodeId: string | null) {
           await admin.from("wa_jobs").insert({ kind: "wf_resume", run_at: new Date(Date.now() + mins * 60000).toISOString(), payload: { session_id: s.id, node: n.next } });
           return;
         }
-        case "event": { await addEvent(ct.id, d.name || "custom", { workflow_id: wf.id, ...Object.fromEntries(Object.entries(vars).filter(([k]) => !k.startsWith("_"))) }); nodeId = n.next; break; }
+        case "event": { const tr: any = {}; for (const t of (d.traits || [])) if (t.key) tr[t.key] = F(t.value || "");
+          await addEvent(ct.id, F(d.name || "custom"), { workflow_id: wf.id, ...(Object.keys(tr).length ? tr : Object.fromEntries(Object.entries(vars).filter(([k]) => !k.startsWith("_")))) }); nodeId = n.next; break; }
         case "shopify": {
           const oid = F(d.order_id || "{var.order_id}");
-          try { vars._shopify = await shopifyOrderAction(oid, d.action || "confirm", d.tag ? F(d.tag) : undefined, d.note ? F(d.note) : undefined); nodeId = n.next; }
-          catch (e) { vars._shopify_error = String((e as Error).message).slice(0, 200); nodeId = d.on_error || n.next; }
+          try {
+            if (!oid || oid.includes("{")) throw new Error("order_id is missing");
+            if (d.action === "address") vars._shopify = await shopifyOrderAction(oid, "address", undefined, undefined, { address1: F(d.address1 || "{var.address1}"), address2: F(d.address2 || ""), city: F(d.city || "{var.city}"), province: F(d.province || "{var.state}"), zip: F(d.zip || "{var.pincode}"), phone: F(d.phone || "") || ct.phone, name: F(d.ship_name || "") || ct.name || "" });
+            else vars._shopify = await shopifyOrderAction(oid, d.action || "confirm", d.tag ? F(d.tag) : undefined, d.note ? F(d.note) : undefined);
+            if (d.action === "confirm") await addEvent(ct.id, "CoD Order Confirmed", { order_id: oid });
+            nodeId = n.next; }
+          catch (e) { vars._shopify_error = String((e as Error).message).slice(0, 200); if (d.error_text) await sendBot(ct, { type: "text", text: { body: F(d.error_text) } }, lbl); nodeId = d.on_error || null; }
           break;
         }
         case "payment": {
-          try { const amt = Number(F(d.amount)); const l = await razorpayLink(amt, "wf_" + s.id + "_" + Date.now(), F(d.desc || "Putchi order"), ct, Number(d.expiry_hours) || 24); vars.payment_link = l.url; vars.payment_link_id = l.id;
-            await sendBot(ct, { type: "interactive", interactive: { type: "cta_url", body: { text: F(d.text || "Tap below to pay {var.amount}") }, action: { name: "cta_url", parameters: { display_text: String(d.button || "Pay now").slice(0, 20), url: l.url } } } }, lbl);
+          try { const amt = Number(F(d.amount)); if (!(amt > 0)) throw new Error("Payment amount is empty"); const l = await razorpayLink(amt, "wf_" + s.id + "_" + Date.now(), F(d.desc || "Putchi order"), ct, Number(d.expiry_hours) || 24); vars.payment_link = l.url; vars.payment_link_id = l.id;
+            const txt = String(d.text || "Tap below to pay").includes("{{Payment_Link}}") ? F(String(d.text).replace(/\{\{Payment_Link\}\}/g, l.url)) : F(d.text || "Tap below to pay {var.amount}");
+            if (String(d.text || "").includes("{{Payment_Link}}")) await sendBot(ct, { type: "text", text: { body: txt, preview_url: true } }, lbl);
+            else await sendBot(ct, { type: "interactive", interactive: { type: "cta_url", body: { text: txt }, action: { name: "cta_url", parameters: { display_text: String(d.button || "Pay now").slice(0, 20), url: l.url } } } }, lbl);
             nodeId = n.next; }
           catch (e) { vars._payment_error = String((e as Error).message); nodeId = d.on_error || n.next; }
           break;
@@ -338,6 +453,7 @@ export async function runFrom(ct: any, wf: any, s: any, nodeId: string | null) {
     } catch (e) {
       console.error("wf node", nodeId, e);
       vars._error = String((e as Error).message).slice(0, 200);
+      if (d.error_text) { try { await sendBot(ct, { type: "text", text: { body: F(d.error_text) } }, "workflow:" + wf.id); } catch (_) { /* */ } }
       nodeId = d.on_error || null;
     }
   }
@@ -625,6 +741,14 @@ async function runJob(j: any) {
     await admin.from("wa_wf_sessions").update({ waiting: null }).eq("id", s.id);
     await runFrom(ct, wf, s, p.node || null); return "resumed";
   }
+  if (j.kind === "wf_followup") {
+    const { data: s } = await admin.from("wa_wf_sessions").select("*").eq("id", p.session_id).single();
+    if (!s || s.status !== "active" || !s.waiting || s.node_id !== p.node || new Date(s.updated_at) > new Date(new Date(p.at).getTime() + 5000)) return "skip";
+    const ct = await contactById(s.contact_id); if (!ct) return "gone";
+    if (ct.last_inbound_at && new Date(ct.last_inbound_at) > new Date(p.at)) return "replied";
+    const ws = await getWfSettings(); if (!ws.followup_on) return "off";
+    await sendBot(ct, { type: "text", text: { body: fill(ws.followup_text || WFS_DEF.followup_text, ct) } }, "workflow:" + s.workflow_id); return "sent";
+  }
   if (j.kind === "ongoing") return await runOngoing(p);
   if (j.kind === "retry_msg") return await retryMsg(p);
   if (j.kind === "campaign_retry") return JSON.stringify(await campaignRetry(p.campaign_id));
@@ -664,7 +788,7 @@ export async function tick() {
       await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "event", type: "event", body: "Auto-closed after " + chat.auto_close_hours + "h of no activity" });
     }
   }
-  await admin.from("wa_wf_sessions").update({ status: "expired" }).eq("status", "active").lt("expires_at", now());
+  await admin.from("wa_wf_sessions").update({ status: "timed_out" }).eq("status", "active").lt("expires_at", now());
   await admin.from("wa_jobs").delete().in("status", ["done"]).lt("created_at", new Date(Date.now() - 7 * 864e5).toISOString());
   // one-time campaign fan-out
   const { data } = await admin.from("wa_campaigns").select("id").eq("status", "sending").order("id").limit(3);

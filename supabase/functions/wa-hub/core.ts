@@ -274,8 +274,15 @@ export async function gql(shop: string, token: string, query: string, variables:
 }
 export async function shop() { const s = await setting("shopify_domain"); if (!s) throw new Error("Shopify not connected"); return { shop: s, token: await shopToken(s) }; }
 export const gid = (kind: string, id: string | number) => String(id).startsWith("gid://") ? String(id) : `gid://shopify/${kind}/${id}`;
-export async function shopifyOrderAction(orderId: string, action: string, tag?: string, note?: string) {
+export async function shopifyOrderAction(orderId: string, action: string, tag?: string, note?: string, addr?: any) {
   const { shop: s, token } = await shop(); const id = gid("Order", orderId);
+  if (action === "address") {
+    if (!addr?.address1 || !addr?.zip) throw new Error("Address or pincode missing");
+    const nm = String(addr.name || "").trim().split(/\s+/);
+    const d = await gql(s, token, `mutation($i:OrderInput!){ orderUpdate(input:$i){ userErrors{ message } } }`, { i: { id, shippingAddress: { address1: addr.address1, address2: addr.address2 || null, city: addr.city || null, province: addr.province || null, zip: String(addr.zip), country: "India", phone: addr.phone || null, firstName: nm[0] || null, lastName: nm.slice(1).join(" ") || null } } });
+    const e = d.orderUpdate?.userErrors?.[0]?.message; if (e) throw new Error(e);
+    return "address_updated";
+  }
   if (action === "cancel") {
     const d = await gql(s, token, `mutation($id:ID!){ orderCancel(orderId:$id, reason:CUSTOMER, refund:false, restock:true, notifyCustomer:false){ job{ id } orderCancelUserErrors{ message } } }`, { id });
     const e = d.orderCancel?.orderCancelUserErrors?.[0]?.message; if (e) throw new Error(e);
