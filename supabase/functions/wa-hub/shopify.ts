@@ -84,7 +84,7 @@ export async function recompute(ids: number[]) { for (let i = 0; i < ids.length;
 // ---------- full backfill (chained) ----------
 export async function syncAll(step: string, cursor: string | null, chain: number, selfCall: (b: any) => Promise<void>) {
   const { shop: s, token } = await shop();
-  const deadline = Date.now() + 100000;
+  const deadline = Date.now() + 40000; // short slices: background work dies when the worker is recycled
   const st: any = JSON.parse((await setting("wa_sync_status", "{}")) || "{}");
   if (step === "orders") {
     let custOk = (await setting("wa_import_min")) !== "1";
@@ -97,7 +97,7 @@ export async function syncAll(step: string, cursor: string | null, chain: number
       st.orders = (st.orders || 0) + list.length; st.state = "running"; st.step = "orders"; st.at = now(); await put("wa_sync_status", JSON.stringify(st));
       cursor = d.orders.pageInfo.hasNextPage ? d.orders.pageInfo.endCursor : null;
     } while (cursor && Date.now() < deadline);
-    if (cursor && chain < 80) { await selfCall({ action: "shop_sync", step: "orders", cursor, chain: chain + 1 }); return; }
+    if (cursor && chain < 300) { await selfCall({ action: "shop_sync", step: "orders", cursor, chain: chain + 1 }); return; }
     await selfCall({ action: "shop_sync", step: "customers", cursor: null, chain: chain + 1 }); return;
   }
   if (step === "customers") {
@@ -119,7 +119,7 @@ export async function syncAll(step: string, cursor: string | null, chain: number
         cursor = d.customers.pageInfo.hasNextPage ? d.customers.pageInfo.endCursor : null;
       } while (cursor && Date.now() < deadline);
     } catch (e) { st.customers_error = String((e as Error).message).slice(0, 200); cursor = null; }
-    if (cursor && chain < 80) { await selfCall({ action: "shop_sync", step: "customers", cursor, chain: chain + 1 }); return; }
+    if (cursor && chain < 300) { await selfCall({ action: "shop_sync", step: "customers", cursor, chain: chain + 1 }); return; }
     // abandoned checkouts + store customers + recompute everybody
     try { await admin.rpc("wa_import_local"); } catch (_) { /* */ }
     await admin.rpc("wa_recompute_all");
