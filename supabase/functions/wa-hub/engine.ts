@@ -382,7 +382,7 @@ async function aiAgent(ct: any, text: string, aic: any) {
   const sys = [aic.persona, aic.instructions,
     "Reply on WhatsApp: short, warm, simple English (or the customer's language), max ~70 words, no markdown headings. Use only the knowledge and product data given; never invent prices, policies or stock. If unsure or the customer is upset, wants a refund/complaint handled, or asks for a person, set handoff=true.",
     aic.agent_type === "leads" && leadFields.length ? "You are qualifying a lead. Naturally ask for any missing fields: " + leadFields.map((f: any) => f.label + " (" + f.key + ")").join(", ") + ". Put captured values in lead{}." : "",
-    aic.agent_type === "sales" ? "Recommend up to 3 matching products with price and link (" + store + "/products/<handle> not available — use " + store + "/search?q=<product title>)." : "",
+    aic.agent_type === "sales" || prods.length ? "When products fit, recommend up to 3 with price and a link like " + store + "/search?q=<product name>." : "",
     'Return JSON {"reply":"...","handoff":false,"confidence":0-1,"lead":{},"tags":[],"sources":[ids]}'].filter(Boolean).join("\n");
   const input = JSON.stringify({ customer: { name: ct.name, traits: ct.traits, tags: ct.tags }, conversation: (hist || []).reverse().map((h: any) => (h.direction === "in" ? "Customer: " : "Us: ") + (h.body || "[" + h.type + "]")), knowledge: kb.map((k: any) => ({ id: k.id, title: k.title, text: k.content.slice(0, 1500) })), products: prods.map((p: any) => ({ title: p.title, variant: p.variant, price: p.price, mrp: p.mrp, in_stock: p.stock == null ? null : p.stock > 0 })) });
   const r = await ai(sys, input, 900).catch((e) => { console.error("agent", e); return null; });

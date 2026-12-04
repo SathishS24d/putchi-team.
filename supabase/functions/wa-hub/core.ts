@@ -209,7 +209,7 @@ export function safeEq(a: string, b: string) { if (a.length !== b.length) return
 export async function ai(instructions: string, input: string, maxTokens = 1500): Promise<any> {
   const key = await secret("openai_key"); if (!key) throw new Error("OpenAI key missing (add it in AI Team settings)");
   const model = (await setting("wa_ai_model", "")) || (await setting("aiteam_model", "")) || "gpt-5-mini";
-  const body: any = { model, instructions, input, max_output_tokens: maxTokens, text: { format: { type: "json_object" } } };
+  const body: any = { model, instructions, input: "Reply in JSON.\n" + input, max_output_tokens: maxTokens, text: { format: { type: "json_object" } } };
   if (/^gpt-5|^o\d/.test(model)) body.reasoning = { effort: "low" };
   const r = await fetch("https://api.openai.com/v1/responses", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
   const d: any = await r.json().catch(() => ({}));
