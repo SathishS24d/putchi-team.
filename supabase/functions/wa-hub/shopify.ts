@@ -115,8 +115,8 @@ export async function syncAll(step: string, cursor: string | null, chain: number
           if (c.smsMarketingConsent?.marketingState === "UNSUBSCRIBED" && ct._new) await admin.from("wa_contacts").update({ opted: true }).eq("id", ct.id); // WhatsApp opt-in is separate from SMS
           st.customers = (st.customers || 0) + 1;
         }
-        await put("wa_sync_status", JSON.stringify({ ...st, state: "running", step: "customers", at: now() }));
         cursor = d.customers.pageInfo.hasNextPage ? d.customers.pageInfo.endCursor : null;
+        await put("wa_sync_status", JSON.stringify({ ...st, state: "running", step: "customers", cursor, at: now() }));
       } while (cursor && Date.now() < deadline);
     } catch (e) { st.customers_error = String((e as Error).message).slice(0, 200); cursor = null; }
     if (cursor && chain < 300) { await selfCall({ action: "shop_sync", step: "customers", cursor, chain: chain + 1 }); return; }

@@ -361,6 +361,7 @@ Deno.serve(async (req) => {
     if (act === "shop_sync") {
       needMgr();
       const self = async (body: any) => { const k = await secret("cron_key"); try { await fetch(HUB, { method: "POST", headers: { "Content-Type": "application/json", "x-cron-key": k || "" }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) }); } catch (_) { /* fire and forget */ } };
+      if (b.resume) { const cur = JSON.parse((await setting("wa_sync_status", "{}")) || "{}"); b.step = cur.step === "orders" ? "orders" : "customers"; b.cursor = cur.cursor || null; b.chain = 1; }
       if (!b.step) { await put("wa_sync_status", JSON.stringify({ state: "running", step: "orders", orders: 0, customers: 0, at: now() })); await admin.from("app_settings").delete().eq("key", "wa_import_min"); }
       bg(syncAll(String(b.step || "orders"), b.cursor || null, Number(b.chain) || 0, self).catch(async (e: Error) => { await put("wa_sync_status", JSON.stringify({ state: "error", error: String(e.message).slice(0, 300), at: now() })); }));
       return J({ ok: true, background: true });
