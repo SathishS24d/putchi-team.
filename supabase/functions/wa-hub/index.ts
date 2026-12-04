@@ -6,7 +6,7 @@ import { razorpayWebhook, sendMenu, shopPoll } from "./commerce.ts";
 import { importShopify } from "./importer.ts";
 import { handleShopifyWebhook, pixel, recompute, registerWebhooks, scopes, syncAll, verifyShopify } from "./shopify.ts";
 import { dailyDateCampaigns, scheduleRetry } from "./engine.ts";
-import { handleSocialWebhook, pollSocial, sendSocial, socialSetup } from "./social.ts";
+import { handleSocialWebhook, pollSocial, sendSocial, socialMedia, socialSetup } from "./social.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key, x-api-key, x-shopify-hmac-sha256, x-shopify-topic", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
@@ -364,6 +364,7 @@ Deno.serve(async (req) => {
       return J({ ok: true, contact_id: ct?.id });
     }
     if (act === "tick") { if (!cron) return J({ error: "cron only" }, 403); await tick(); bg(pollSocial().catch((e) => console.error("social poll", e))); return J({ ok: true }); }
+    if (act === "social_media") { return J({ ok: true, items: await socialMedia(b.channel === "facebook" ? "facebook" : "instagram") }); }
     if (act === "social_poll") { needMgr(); return J({ ok: true, ...(await pollSocial(true)) }); }
     if (act === "shop_poll") { needMgr(); return J({ ok: true, ...(await shopPoll()) }); }
     if (act === "shop_sync") {

@@ -155,6 +155,10 @@ async function onComment(ch: Ch, own: string, v: any, mi0: any = null) {
     if (lastAny) await admin.from("wa_contacts").update({ last_msg_at: lastAny, ...(lastIn ? { last_inbound_at: lastIn } : {}) }).eq("id", ct.id);
   }
   if (isNew) await addEvent(ct.id, ch + "_comment", { text: text.slice(0, 200), permalink: payload.permalink });
+  const atMs = v._at ? new Date(v._at).getTime() : Date.now();
+  if (Date.now() - atMs < 2 * 3600e3) { // only fresh comments trigger automations (never the backfill)
+    try { await runCommentRules(ch, ct, cid, text, mediaId, from.username || from.name || "", parent); } catch (e) { console.error("comment rules", e); }
+  }
   if (Number(unread) === 1) await pingTeam(ct, ch, "💬 " + text);
 }
 
@@ -299,3 +303,56 @@ export async function pollSocial(force = false) {
 }
 let igH: string | null = null;
 async function igHandle() { if (igH !== null) return igH; const { data } = await admin.from("social_accounts").select("handle").eq("platform", "instagram").order("id", { ascending: false }).limit(1).maybeSingle(); igH = data?.handle || ""; return igH; }
+
+// ---------- comment automation ----------
+function pick(a: string[]) { const L = (a || []).map((x) => String(x || "").trim()).filter(Boolean); return L.length ? L[Math.floor(Math.random() * L.length)] : ""; }
+function personal(t: string, ct: any, username: string) {
+  const first = String(ct?.name || username || "").trim().split(/\s+/)[0] || "";
+  return t.replace(/\{first_name\}/g, first).replace(/\{name\}/g, ct?.name || username || "").replace(/\{username\}/g, username ? "@" + username : "");
+}
+async function runCommentRules(ch: Ch, ct: any, cid: string, text: string, mediaId: string, username: string, parent: string | null) {
+  if (parent) return; // only top-level comments, not replies in a thread
+  const { data: rules } = await admin.from("social_comment_rules").select("*").eq("active", true).eq("channel", ch).order("id");
+  const low = String(text || "").toLowerCase().trim();
+  for (const r of rules || []) {
+    if ((r.post_ids || []).length && !(r.post_ids || []).includes(mediaId)) continue;
+    const kws = (r.keywords || []).map((k: string) => String(k).toLowerCase().trim()).filter(Boolean);
+    const hit = r.match === "any" || !kws.length ? true : r.match === "exact" ? kws.includes(low) : kws.some((k: string) => low.includes(k));
+    if (!hit) continue;
+    const key = ch === "instagram" ? String(ct.ig_id || username) : String(ct.fb_psid || username);
+    if (r.once_per_user) {
+      const ins = await admin.from("social_rule_hits").insert({ rule_id: r.id, user_key: key, comment_id: cid });
+      if (ins.error) continue; // already handled this person for this automation
+    }
+    const t = await socialTok(ch); let err: string | null = null; let dmOk = false;
+    const pub = pick(r.public_replies);
+    if (pub) {
+      try {
+        const msg = ((r.mention !== false && username && ch === "instagram") ? "@" + username + " " : "") + personal(pub, ct, username);
+        const path = ch === "instagram" ? `${cid}/replies` : `${cid}/comments`;
+        const d = await graph(path, t.token, { method: "POST", body: JSON.stringify({ message: msg.slice(0, 2200) }) });
+        await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "out", type: "comment_reply", body: msg, payload: { comment_id: cid, public: true, bot: "comment_rule", rule_id: r.id }, wamid: "c." + d.id, status: "sent", channel: ch });
+      } catch (e) { err = "Public reply: " + String((e as Error).message).slice(0, 200); }
+    }
+    if (r.dm_text) {
+      try {
+        const body = personal(String(r.dm_text), ct, username) + (r.dm_link ? "\n" + r.dm_link : "");
+        const d = await graph(`${t.page_id}/messages`, t.token, { method: "POST", body: JSON.stringify({ recipient: { comment_id: cid }, message: { text: body.slice(0, 1000) } }) });
+        await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "out", type: "text", body, payload: { private_reply: cid, bot: "comment_rule", rule_id: r.id }, wamid: d.message_id || null, status: "sent", channel: ch });
+        dmOk = true;
+      } catch (e) { err = (err ? err + " · " : "") + "DM: " + String((e as Error).message).slice(0, 200); }
+    }
+    await admin.from("wa_contacts").update({ last_msg_at: now(), last_preview: "🤖 " + (pub ? "Auto-replied to comment" : "Sent DM"), updated_at: now() }).eq("id", ct.id);
+    await admin.from("social_comment_rules").update({ runs: (r.runs || 0) + 1, dms: (r.dms || 0) + (dmOk ? 1 : 0), last_run_at: now(), last_error: err }).eq("id", r.id);
+    break; // first matching automation wins
+  }
+}
+export async function socialMedia(ch: Ch) {
+  const t = await socialTok(ch);
+  if (ch === "instagram") {
+    const d = await graph(`${t.own_id}/media?fields=id,permalink,caption,media_product_type,media_type,thumbnail_url,media_url,timestamp,comments_count&limit=40`, t.token);
+    return (d.data || []).map((m: any) => ({ id: m.id, permalink: m.permalink, caption: String(m.caption || "").slice(0, 120), thumb: m.thumbnail_url || (m.media_type === "VIDEO" ? null : m.media_url) || null, type: m.media_product_type === "REELS" ? "Reel" : m.media_type === "CAROUSEL_ALBUM" ? "Carousel" : "Post", at: m.timestamp, comments: m.comments_count || 0 }));
+  }
+  const d = await graph(`${t.page_id}/posts?fields=id,permalink_url,full_picture,message,created_time&limit=30`, t.token);
+  return (d.data || []).map((m: any) => ({ id: m.id, permalink: m.permalink_url, caption: String(m.message || "").slice(0, 120), thumb: m.full_picture || null, type: "Post", at: m.created_time }));
+}

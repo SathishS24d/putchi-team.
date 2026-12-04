@@ -1319,18 +1319,18 @@ async function afterInbound(ct, x, m, flags) {
 async function autoAssign(ct, x, convId) {
   const text = String(x.body || "").toLowerCase();
   const { data: rules } = await admin.from("wa_assign_rules").select("*").eq("enabled", true).order("priority");
-  let pick = null;
+  let pick2 = null;
   const { data: lastCamp } = await admin.from("wa_messages").select("campaign_id").eq("contact_id", ct.id).not("campaign_id", "is", null).order("id", { ascending: false }).limit(1);
   for (const r of rules || []) {
     const c = r.cond || {};
     const v = String(c.value || "").toLowerCase();
     const ok = c.type === "tag" ? (ct.tags || []).map((t) => t.toLowerCase()).includes(v) : c.type === "keyword" ? v.split(",").map((s) => s.trim()).filter(Boolean).some((k) => text.includes(k)) : c.type === "source" ? String(ct.source || "").toLowerCase() === v : c.type === "campaign" ? String(lastCamp?.[0]?.campaign_id || "") === v : false;
     if (ok && r.assignee) {
-      pick = r.assignee;
+      pick2 = r.assignee;
       break;
     }
   }
-  if (!pick) {
+  if (!pick2) {
     const chat = await getChat();
     if (chat.assign_mode === "round_robin" || chat.assign_mode === "load") {
       const users = await waUsers();
@@ -1345,21 +1345,21 @@ async function autoAssign(ct, x, convId) {
           (open || []).forEach((o) => {
             if (o.assignee in load) load[o.assignee]++;
           });
-          pick = online.sort((a, b) => load[a] - load[b])[0];
+          pick2 = online.sort((a, b) => load[a] - load[b])[0];
         } else {
           const last = await setting("wa_rr_last", "");
           const i = online.indexOf(last);
-          pick = online[(i + 1) % online.length];
-          await put("wa_rr_last", pick);
+          pick2 = online[(i + 1) % online.length];
+          await put("wa_rr_last", pick2);
         }
       }
     }
   }
-  if (pick) {
-    await admin.from("wa_contacts").update({ assignee: pick }).eq("id", ct.id);
-    ct.assignee = pick;
-    await admin.from("wa_convs").update({ assignee: pick }).eq("id", convId);
-    const { data: p } = await admin.from("profiles").select("name").eq("id", pick).single();
+  if (pick2) {
+    await admin.from("wa_contacts").update({ assignee: pick2 }).eq("id", ct.id);
+    ct.assignee = pick2;
+    await admin.from("wa_convs").update({ assignee: pick2 }).eq("id", convId);
+    const { data: p } = await admin.from("profiles").select("name").eq("id", pick2).single();
     await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "event", type: "event", body: "Auto-assigned to " + (p?.name || "agent") });
   }
 }
@@ -2700,6 +2700,14 @@ async function onComment(ch, own, v, mi0 = null) {
     if (lastAny) await admin.from("wa_contacts").update({ last_msg_at: lastAny, ...lastIn ? { last_inbound_at: lastIn } : {} }).eq("id", ct.id);
   }
   if (isNew) await addEvent(ct.id, ch + "_comment", { text: text.slice(0, 200), permalink: payload.permalink });
+  const atMs = v._at ? new Date(v._at).getTime() : Date.now();
+  if (Date.now() - atMs < 2 * 36e5) {
+    try {
+      await runCommentRules(ch, ct, cid, text, mediaId, from.username || from.name || "", parent);
+    } catch (e) {
+      console.error("comment rules", e);
+    }
+  }
   if (Number(unread) === 1) await pingTeam(ct, ch, "\u{1F4AC} " + text);
 }
 async function sendSocial(ct, kind, b, uid) {
@@ -2873,6 +2881,66 @@ async function igHandle() {
   const { data } = await admin.from("social_accounts").select("handle").eq("platform", "instagram").order("id", { ascending: false }).limit(1).maybeSingle();
   igH = data?.handle || "";
   return igH;
+}
+function pick(a) {
+  const L = (a || []).map((x) => String(x || "").trim()).filter(Boolean);
+  return L.length ? L[Math.floor(Math.random() * L.length)] : "";
+}
+function personal(t, ct, username) {
+  const first = String(ct?.name || username || "").trim().split(/\s+/)[0] || "";
+  return t.replace(/\{first_name\}/g, first).replace(/\{name\}/g, ct?.name || username || "").replace(/\{username\}/g, username ? "@" + username : "");
+}
+async function runCommentRules(ch, ct, cid, text, mediaId, username, parent) {
+  if (parent) return;
+  const { data: rules } = await admin.from("social_comment_rules").select("*").eq("active", true).eq("channel", ch).order("id");
+  const low = String(text || "").toLowerCase().trim();
+  for (const r of rules || []) {
+    if ((r.post_ids || []).length && !(r.post_ids || []).includes(mediaId)) continue;
+    const kws = (r.keywords || []).map((k) => String(k).toLowerCase().trim()).filter(Boolean);
+    const hit = r.match === "any" || !kws.length ? true : r.match === "exact" ? kws.includes(low) : kws.some((k) => low.includes(k));
+    if (!hit) continue;
+    const key = ch === "instagram" ? String(ct.ig_id || username) : String(ct.fb_psid || username);
+    if (r.once_per_user) {
+      const ins = await admin.from("social_rule_hits").insert({ rule_id: r.id, user_key: key, comment_id: cid });
+      if (ins.error) continue;
+    }
+    const t = await socialTok(ch);
+    let err = null;
+    let dmOk = false;
+    const pub = pick(r.public_replies);
+    if (pub) {
+      try {
+        const msg = (r.mention !== false && username && ch === "instagram" ? "@" + username + " " : "") + personal(pub, ct, username);
+        const path = ch === "instagram" ? `${cid}/replies` : `${cid}/comments`;
+        const d = await graph(path, t.token, { method: "POST", body: JSON.stringify({ message: msg.slice(0, 2200) }) });
+        await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "out", type: "comment_reply", body: msg, payload: { comment_id: cid, public: true, bot: "comment_rule", rule_id: r.id }, wamid: "c." + d.id, status: "sent", channel: ch });
+      } catch (e) {
+        err = "Public reply: " + String(e.message).slice(0, 200);
+      }
+    }
+    if (r.dm_text) {
+      try {
+        const body = personal(String(r.dm_text), ct, username) + (r.dm_link ? "\n" + r.dm_link : "");
+        const d = await graph(`${t.page_id}/messages`, t.token, { method: "POST", body: JSON.stringify({ recipient: { comment_id: cid }, message: { text: body.slice(0, 1e3) } }) });
+        await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "out", type: "text", body, payload: { private_reply: cid, bot: "comment_rule", rule_id: r.id }, wamid: d.message_id || null, status: "sent", channel: ch });
+        dmOk = true;
+      } catch (e) {
+        err = (err ? err + " \xB7 " : "") + "DM: " + String(e.message).slice(0, 200);
+      }
+    }
+    await admin.from("wa_contacts").update({ last_msg_at: now(), last_preview: "\u{1F916} " + (pub ? "Auto-replied to comment" : "Sent DM"), updated_at: now() }).eq("id", ct.id);
+    await admin.from("social_comment_rules").update({ runs: (r.runs || 0) + 1, dms: (r.dms || 0) + (dmOk ? 1 : 0), last_run_at: now(), last_error: err }).eq("id", r.id);
+    break;
+  }
+}
+async function socialMedia(ch) {
+  const t = await socialTok(ch);
+  if (ch === "instagram") {
+    const d2 = await graph(`${t.own_id}/media?fields=id,permalink,caption,media_product_type,media_type,thumbnail_url,media_url,timestamp,comments_count&limit=40`, t.token);
+    return (d2.data || []).map((m) => ({ id: m.id, permalink: m.permalink, caption: String(m.caption || "").slice(0, 120), thumb: m.thumbnail_url || (m.media_type === "VIDEO" ? null : m.media_url) || null, type: m.media_product_type === "REELS" ? "Reel" : m.media_type === "CAROUSEL_ALBUM" ? "Carousel" : "Post", at: m.timestamp, comments: m.comments_count || 0 }));
+  }
+  const d = await graph(`${t.page_id}/posts?fields=id,permalink_url,full_picture,message,created_time&limit=30`, t.token);
+  return (d.data || []).map((m) => ({ id: m.id, permalink: m.permalink_url, caption: String(m.message || "").slice(0, 120), thumb: m.full_picture || null, type: "Post", at: m.created_time }));
 }
 
 // supabase/functions/wa-hub/index.ts
@@ -3373,6 +3441,9 @@ Deno.serve(async (req) => {
       await tick();
       bg(pollSocial().catch((e) => console.error("social poll", e)));
       return J({ ok: true });
+    }
+    if (act === "social_media") {
+      return J({ ok: true, items: await socialMedia(b.channel === "facebook" ? "facebook" : "instagram") });
     }
     if (act === "social_poll") {
       needMgr();
