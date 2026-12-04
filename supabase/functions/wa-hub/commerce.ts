@@ -7,57 +7,12 @@ const COM_DEF = { menu_on: false, menu_keywords: ["shop", "menu", "catalog", "co
 export const getCom = () => settingJ("wa_commerce", COM_DEF);
 
 // ---------------- Shopify polling → events ----------------
-const QORD = `query($q:String!){ orders(first:50, sortKey:CREATED_AT, query:$q){ nodes{ id name createdAt test cancelledAt displayFinancialStatus paymentGatewayNames statusPageUrl currentTotalPriceSet{shopMoney{amount}} CUST shippingAddress{ name phone city } billingAddress{ phone } lineItems(first:10){ nodes{ title quantity } } } } }`;
-const QORD_FULL = QORD.replace("CUST", "email customer{ firstName lastName email phone }");
-const QORD_MIN = QORD.replace("CUST ", "");
-const QSHIP = `query($q:String!){ orders(first:50, sortKey:UPDATED_AT, reverse:true, query:$q){ nodes{ id name shippingAddress{ name phone } billingAddress{ phone } fulfillments(first:5){ createdAt status trackingInfo(first:1){ number url company } } } } }`;
 const QAC = `query($q:String!){ abandonedCheckouts(first:50, sortKey:CREATED_AT, reverse:true, query:$q){ nodes{ id createdAt completedAt abandonedCheckoutUrl totalPriceSet{ shopMoney{ amount } } shippingAddress{ name phone } billingAddress{ phone } lineItems(first:6){ nodes{ title quantity } } } } }`;
 async function seen(name: string, key: string, val: string) { const { data } = await admin.from("wa_events").select("id").eq("name", name).eq(`props->>${key}`, val).limit(1); return !!data?.length; }
 export async function shopPoll() {
   const { shop: s, token } = await shop();
-  const last = await setting("wa_poll_at", "");
-  const since = new Date((last ? new Date(last).getTime() : Date.now() - 30 * 60000) - 15 * 60000).toISOString();
   const started = now(); const out: any = { orders: 0, shipped: 0, abandoned: 0 };
-  // orders
-  let data: any; const minimal = (await setting("wa_import_min")) === "1";
-  try { data = await gql(s, token, minimal ? QORD_MIN : QORD_FULL, { q: `created_at:>'${since}'` }); }
-  catch (_) { data = await gql(s, token, QORD_MIN, { q: `created_at:>'${since}'` }); }
-  for (const o of data.orders.nodes) {
-    if (o.test || o.cancelledAt) continue;
-    const oid = String(o.id).split("/").pop()!; if (await seen("order_placed", "order_id", oid)) continue;
-    const cu = o.customer || {}, sh = o.shippingAddress || {};
-    const phone = normPhone(sh.phone || cu.phone || o.billingAddress?.phone); if (!phone) continue;
-    const total = Number(o.currentTotalPriceSet?.shopMoney?.amount || 0);
-    const cod = (o.paymentGatewayNames || []).some((g: string) => /cash on delivery|\bcod\b|cash_on_delivery/i.test(g));
-    const name = [cu.firstName, cu.lastName].filter(Boolean).join(" ") || sh.name || null;
-    const { data: ex } = await admin.from("wa_contacts").select("traits").eq("phone", phone).maybeSingle();
-    const tr = ex?.traits || {};
-    const ct = await upsertContact(phone, { name, email: o.email || cu.email, source: "shopify", traits: { total_orders_count: Number(tr.total_orders_count || 0) + 1, total_spent: Math.round((Number(tr.total_spent || 0) + total) * 100) / 100, last_order_name: o.name, last_order_id: oid, last_order_at: o.createdAt, city: sh.city || tr.city || null }, remove_tags: ["abandoned-cart"] }, ["shopify-customer"]);
-    const props = { order_id: oid, order_name: o.name, total, cod, payment: o.displayFinancialStatus, items: (o.lineItems?.nodes || []).map((l: any) => l.quantity + "× " + l.title).join(", ").slice(0, 300), status_url: o.statusPageUrl, at: o.createdAt };
-    const eid = await addEvent(ct.id, "order_placed", props);
-    await attribute(ct.id, total);
-    await triggerEvent(ct, "order_placed", props, eid);
-    if (cod) {
-      const e2 = await addEvent(ct.id, "cod_order_placed", props);
-      await triggerEvent(ct, "cod_order_placed", props, e2);
-      const com = await getCom();
-      if (com.cod_prepaid?.on && total >= Number(com.cod_prepaid.min_order || 0)) await admin.from("wa_jobs").insert({ kind: "cod_prepaid", run_at: new Date(Date.now() + 2 * 60000).toISOString(), payload: { contact_id: ct.id, order_id: oid, order_name: o.name, total }, dedupe: "cod:" + oid }).then(() => {}, () => {});
-    }
-    out.orders++;
-  }
-  // shipped
-  try {
-    const d2 = await gql(s, token, QSHIP, { q: `updated_at:>'${since}' fulfillment_status:shipped` });
-    for (const o of d2.orders.nodes) {
-      const f = (o.fulfillments || []).filter((x: any) => x.createdAt >= since).sort((a: any, b: any) => b.createdAt.localeCompare(a.createdAt))[0]; if (!f) continue;
-      const oid = String(o.id).split("/").pop()!; if (await seen("order_shipped", "order_id", oid)) continue;
-      const phone = normPhone(o.shippingAddress?.phone || o.billingAddress?.phone); if (!phone) continue;
-      const ct = await upsertContact(phone, { name: o.shippingAddress?.name, source: "shopify" }, ["shopify-customer"]);
-      const ti = f.trackingInfo?.[0] || {};
-      const props = { order_id: oid, order_name: o.name, tracking_number: ti.number || "", tracking_url: ti.url || "", carrier: ti.company || "", at: f.createdAt };
-      const eid = await addEvent(ct.id, "order_shipped", props); await triggerEvent(ct, "order_shipped", props, eid); out.shipped++;
-    }
-  } catch (e) { out.ship_error = String((e as Error).message).slice(0, 120); }
+  try { const sp = await import("./shopify.ts"); Object.assign(out, await sp.poll()); } catch (e) { out.orders_error = String((e as Error).message).slice(0, 160); }
   // abandoned checkouts
   try {
     const d3 = await gql(s, token, QAC, { q: `created_at:>'${new Date(Date.now() - 6 * 3600e3).toISOString()}'` });
@@ -67,24 +22,14 @@ export async function shopPoll() {
       const phone = normPhone(c.shippingAddress?.phone || c.billingAddress?.phone); if (!phone) continue;
       const value = Number(c.totalPriceSet?.shopMoney?.amount || 0);
       const items = (c.lineItems?.nodes || []).map((l: any) => l.quantity + "× " + l.title).join(", ").slice(0, 300);
-      const ct = await upsertContact(phone, { name: c.shippingAddress?.name, source: "abandoned", traits: { cart_value: value, cart_items: items, checkout_url: c.abandonedCheckoutUrl, cart_at: c.createdAt } }, ["abandoned-cart"]);
-      const props = { checkout_id: cid, checkout_url: c.abandonedCheckoutUrl, value, items, at: c.createdAt };
+      const ct = await upsertContact(phone, { name: c.shippingAddress?.name, source: "abandoned", traits: { cart_value: value, cart_items: items, checkout_url: c.abandonedCheckoutUrl, cart_at: c.createdAt, abandoned_cart_value: value, abandoned_cart_items: items, last_abandoned_checkout_url: c.abandonedCheckoutUrl } }, ["abandoned-cart"]);
+      const props = { checkout_id: cid, checkout_url: c.abandonedCheckoutUrl, abandoned_checkout_url: c.abandonedCheckoutUrl, value, total: value, items, at: c.createdAt };
       const eid = await addEvent(ct.id, "checkout_abandoned", props); await triggerEvent(ct, "checkout_abandoned", props, eid); out.abandoned++;
     }
   } catch (e) { out.ac_error = String((e as Error).message).slice(0, 120); }
   await put("wa_poll_at", started); await put("wa_poll_last", JSON.stringify({ ...out, at: started }));
   return out;
 }
-// attribute an order to the latest campaign message (within that campaign's window)
-async function attribute(contactId: number, total: number) {
-  const { data: m } = await admin.from("wa_messages").select("id,campaign_id,created_at,payload,status").eq("contact_id", contactId).not("campaign_id", "is", null).neq("status", "failed").order("id", { ascending: false }).limit(1);
-  const msg = m?.[0]; if (!msg) return;
-  const { data: c } = await admin.from("wa_campaigns").select("conv_days").eq("id", msg.campaign_id).single();
-  if (Date.now() - new Date(msg.created_at).getTime() > (Number(c?.conv_days) || 3) * 864e5) return;
-  await admin.rpc("wa_campaign_conv", { cid: msg.campaign_id, rev: total });
-  await admin.from("wa_messages").update({ payload: { ...(msg.payload || {}), converted: (msg.payload?.converted || 0) + 1 } }).eq("id", msg.id);
-}
-
 // ---------------- inbound commerce ----------------
 function retailerToVariant(rid: string) { const m = /(\d+)\D*$/.exec(String(rid)); return m ? m[1] : null; }
 export async function handleCommerceInbound(ct: any, x: any, m: any): Promise<boolean> {

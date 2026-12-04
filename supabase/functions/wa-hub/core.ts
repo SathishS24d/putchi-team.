@@ -68,14 +68,16 @@ export function normPhone(p: string | null | undefined) {
 // {name} {first_name} {phone} {email} {trait.x} {var.x} {event.x}
 export function fill(s: string, ct: any, ctx: { vars?: any; event?: any } = {}, fallback = "-") {
   const first = String(ct?.name || ct?.wa_name || "").trim().split(/\s+/)[0] || "";
-  const out = String(s ?? "").replace(/\{(\w+)(?:\.([\w-]+))?\}/g, (_m, a, b) => {
-    if (a === "name") return ct?.name || ct?.wa_name || "there";
-    if (a === "first_name") return first || "there";
-    if (a === "phone") return ct?.phone || "";
-    if (a === "email") return ct?.email || "";
-    const src = a === "trait" ? ct?.traits : a === "var" ? ctx.vars : a === "event" ? ctx.event : null;
-    if (src && b) { const v = src[b]; return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); }
-    return "";
+  const out = String(s ?? "").replace(/\{(\w+)(?:\.([\w-]+))?(?:\|([^}]*))?\}/g, (_m, a, b, def) => {
+    let v: any = "";
+    if (a === "name") v = ct?.name || ct?.wa_name || (def ?? "there");
+    else if (a === "first_name") v = first || (def ?? "there");
+    else if (a === "phone") v = ct?.phone || "";
+    else if (a === "email") v = ct?.email || "";
+    else { const src = a === "trait" ? ct?.traits : a === "var" ? ctx.vars : a === "event" ? ctx.event : null;
+      if (src && b) { const x = src[b]; v = x == null ? "" : Array.isArray(x) ? x.join(", ") : typeof x === "object" ? JSON.stringify(x) : String(x); } }
+    if ((v === "" || v == null) && def != null) v = def;
+    return String(v);
   }).trim();
   return out || fallback;
 }
@@ -108,6 +110,23 @@ export async function buildComponents(tpl: any, vm: any, ct: any, headerMedia?: 
       const n = (String(c.text || "").match(/\{\{\d+\}\}/g) || []).length;
       if (n) { const arr = vm.body || []; comps.push({ type: "body", parameters: Array.from({ length: n }, (_, i) => ({ type: "text", text: fill(arr[i] ?? "{first_name}", ct, ctx) })) }); }
     }
+    if (c.type === "LIMITED_TIME_OFFER" && c.limited_time_offer?.has_expiration) {
+      const hrs = Number(vm.lto_hours || 24);
+      comps.push({ type: "limited_time_offer", parameters: [{ type: "limited_time_offer", limited_time_offer: { expiration_time_ms: Date.now() + hrs * 3600e3 } }] });
+    }
+    if (c.type === "CAROUSEL") {
+      const cards: any[] = [];
+      for (let ci = 0; ci < (c.cards || []).length; ci++) {
+        const card = c.cards[ci]; const cv = (vm.cards || [])[ci] || {}; const cc: any[] = [];
+        for (const k of card.components || []) {
+          if (k.type === "HEADER" && ["IMAGE", "VIDEO"].includes(k.format)) { const link = cv.media ? fill(cv.media, ct, ctx, "") : k.example?.header_url?.[0] || k.example?.header_handle?.[0]; const t = k.format.toLowerCase(); if (link) cc.push({ type: "header", parameters: [{ type: t, [t]: { link } }] }); }
+          if (k.type === "BODY") { const n = (String(k.text || "").match(/\{\{\d+\}\}/g) || []).length; if (n) cc.push({ type: "body", parameters: Array.from({ length: n }, (_, i) => ({ type: "text", text: fill((cv.body || [])[i] ?? "{first_name}", ct, ctx) })) }); }
+          if (k.type === "BUTTONS") (k.buttons || []).forEach((b: any, bi: number) => { if (b.type === "URL" && /\{\{1\}\}/.test(b.url || "")) cc.push({ type: "button", sub_type: "url", index: String(bi), parameters: [{ type: "text", text: fill(cv.button ?? "", ct, ctx, "-") }] }); if (b.type === "QUICK_REPLY") cc.push({ type: "button", sub_type: "quick_reply", index: String(bi), parameters: [{ type: "payload", payload: b.text }] }); });
+        }
+        cards.push({ card_index: ci, components: cc });
+      }
+      comps.push({ type: "carousel", cards });
+    }
     if (c.type === "BUTTONS") {
       for (let i = 0; i < (c.buttons || []).length; i++) {
         const b = c.buttons[i];
@@ -117,6 +136,8 @@ export async function buildComponents(tpl: any, vm: any, ct: any, headerMedia?: 
           comps.push({ type: "button", sub_type: "url", index: String(i), parameters: [{ type: "text", text: v || "-" }] });
         }
         if (b.type === "COPY_CODE") comps.push({ type: "button", sub_type: "copy_code", index: String(i), parameters: [{ type: "coupon_code", coupon_code: fill(vm.buttons?.[String(i)] ?? "", ct, ctx) }] });
+        if (b.type === "FLOW") comps.push({ type: "button", sub_type: "flow", index: String(i), parameters: [{ type: "action", action: { flow_token: "putchi-" + (ct?.id || "x") + "-" + Date.now() } }] });
+        if (b.type === "CATALOG" && vm.catalog_thumb) comps.push({ type: "button", sub_type: "CATALOG", index: String(i), parameters: [{ type: "action", action: { thumbnail_product_retailer_id: fill(vm.catalog_thumb, ct, ctx) } }] });
       }
     }
   }

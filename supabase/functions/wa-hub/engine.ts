@@ -421,40 +421,122 @@ export async function kbCrawl(start: string, max = 25) {
 }
 
 // ================= ongoing / API campaigns =================
+function propMatch(v: any, op: string, want: any) {
+  const sv = v == null ? "" : Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v);
+  const w = String(want ?? "");
+  if (op === "is_not") return sv.toLowerCase() !== w.toLowerCase();
+  if (op === "contains") return sv.toLowerCase().includes(w.toLowerCase());
+  if (op === "not_contains") return !sv.toLowerCase().includes(w.toLowerCase());
+  if (op === "more_than") return Number(sv) > Number(w);
+  if (op === "less_than") return Number(sv) < Number(w);
+  if (op === "has_any") return sv !== "";
+  if (op === "not_set") return sv === "";
+  return sv.toLowerCase() === w.toLowerCase();
+}
+function istMinutes(d = new Date()) { const t = new Date(d.getTime() + 330 * 60000); return t.getUTCHours() * 60 + t.getUTCMinutes(); }
+function hm(s: string) { const [a, b] = String(s || "0:0").split(":").map(Number); return a * 60 + (b || 0); }
+// push a time out of quiet hours (IST)
+function outOfQuiet(at: Date, q: any) {
+  if (!q?.on || !q.from || !q.to) return at;
+  const f = hm(q.from), t = hm(q.to), m = istMinutes(at);
+  const inQ = f > t ? (m >= f || m < t) : (m >= f && m < t);
+  if (!inQ) return at;
+  let wait = t - m; if (wait <= 0) wait += 1440;
+  return new Date(at.getTime() + wait * 60000);
+}
 export async function triggerEvent(ct: any, name: string, props: any, eventId: number | null) {
   const { data: camps } = await admin.from("wa_campaigns").select("*").in("kind", ["ongoing", "api"]).eq("status", "live");
   for (const c of camps || []) {
-    const t = c.trig || {}; if (t.event !== name) continue;
+    const t = c.trig || {};
+    if ((t.type || "event") === "event" && t.event !== name) continue;
+    if (t.type === "field_updated" && !(name === "field_updated" && (!t.field || props.field === t.field))) continue;
+    if (t.type === "date_field") continue;
     if (t.cod_only && !props.cod) continue;
     if (t.min_total && Number(props.total || 0) < Number(t.min_total)) continue;
-    const delay = Math.max(0, Number(t.delay_minutes) || 0);
-    await admin.from("wa_jobs").insert({ kind: "ongoing", run_at: new Date(Date.now() + delay * 60000).toISOString(), payload: { campaign_id: c.id, contact_id: ct.id, event_id: eventId, event: props, name }, dedupe: `camp:${c.id}:${eventId || props.order_id || props.checkout_id || Date.now()}` }).then(() => {}, () => {});
+    if ((t.filters || []).some((f: any) => f.prop && !propMatch(props?.[f.prop], f.op || "is", f.value))) continue;
+    const delay = Math.max(0, Number(t.delay_minutes) || 0, Number(t.not_within?.minutes) || 0);
+    const at = outOfQuiet(new Date(Date.now() + delay * 60000), c.sched?.quiet);
+    await admin.from("wa_jobs").insert({ kind: "ongoing", run_at: at.toISOString(), payload: { campaign_id: c.id, contact_id: ct.id, event_id: eventId, event: { ...props, at: props.at || now() }, name, first_at: now() }, dedupe: `camp:${c.id}:${eventId || props.order_id || props.checkout_id || Date.now()}` }).then(() => {}, () => {});
   }
 }
 async function runOngoing(p: any) {
   const { data: c } = await admin.from("wa_campaigns").select("*").eq("id", p.campaign_id).single();
   if (!c || c.status !== "live") return "skip:status";
   const ct = await contactById(p.contact_id); if (!ct) return "skip:contact";
-  const t = c.trig || {};
-  // cart recovery: stop if they ordered after the checkout
-  if (p.name === "checkout_abandoned") {
-    const { data: ord } = await admin.from("wa_events").select("id").eq("contact_id", ct.id).eq("name", "order_placed").gte("created_at", p.event?.at || new Date(Date.now() - 864e5).toISOString()).limit(1);
-    if (ord?.length) return "skip:ordered";
+  const t = c.trig || {}; const sc = c.sched || {};
+  if (sc.only_opted !== false && !ct.opted) return "skip:opted_out";
+  // "and doesn't do X within N minutes of the first event" (cart recovery = checkout abandoned + no order)
+  const nw = t.not_within || (p.name === "checkout_abandoned" ? { events: ["order_placed", "cod_order_placed"] } : null);
+  if (nw) {
+    const evs = nw.events || (nw.event ? [nw.event] : []);
+    if (evs.length) { const { data: done } = await admin.from("wa_events").select("id").eq("contact_id", ct.id).in("name", evs).gte("created_at", p.event?.at || p.first_at || new Date(Date.now() - 864e5).toISOString()).limit(1); if (done?.length) return "skip:did_event"; }
   }
-  if (t.once_per_days) { const { data: prev } = await admin.from("wa_messages").select("id").eq("contact_id", ct.id).eq("campaign_id", c.id).gte("created_at", new Date(Date.now() - Number(t.once_per_days) * 864e5).toISOString()).limit(1); if (prev?.length) return "skip:recent"; }
+  // trait / past-event qualifiers (same rule format as segments)
+  if (c.qualifiers?.conds?.length) { const { data: ok } = await admin.rpc("wa_contact_matches", { cid: ct.id, rules: c.qualifiers }); if (!ok) return "skip:qualifier"; }
+  // frequency cap
+  const capDays = Number(sc.cap_days || t.once_per_days || 0), capMax = Number(sc.cap_max || 1);
+  if (capDays) { const { count } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("contact_id", ct.id).eq("campaign_id", c.id).gte("created_at", new Date(Date.now() - capDays * 864e5).toISOString()); if ((count || 0) >= capMax) return "skip:cap"; }
+  // quiet hours at send time
+  const q = outOfQuiet(new Date(), sc.quiet); if (q.getTime() - Date.now() > 60000) { await admin.from("wa_jobs").insert({ kind: "ongoing", run_at: q.toISOString(), payload: p }); return "deferred:quiet"; }
   await admin.rpc("wa_campaign_bump", { cid: c.id, d_att: 1, d_sent: 0, d_del: 0, d_read: 0, d_fail: 0, d_rep: 0 });
   try {
     if (c.action?.workflow_id) { await startWorkflow(ct, Number(c.action.workflow_id), { _event: p.event, ...(p.event?.order_id ? { order_id: p.event.order_id, order_name: p.event.order_name } : {}) }); await admin.rpc("wa_campaign_bump", { cid: c.id, d_att: 0, d_sent: 1, d_del: 0, d_read: 0, d_fail: 0, d_rep: 0 }); return "workflow"; }
     await sendTemplateTo(ct, c.template_name, c.template_lang, c.var_map, c.header_media, { campaignId: c.id, ctx: { event: p.event } });
     await admin.rpc("wa_campaign_bump", { cid: c.id, d_att: 0, d_sent: 1, d_del: 0, d_read: 0, d_fail: 0, d_rep: 0 });
+    await admin.from("wa_events").insert({ contact_id: ct.id, name: "notification_sent", props: { campaign_id: c.id, campaign: c.name, template: c.template_name } });
     return "sent";
   } catch (e) {
-    await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "out", type: "template", body: c.template_name, status: "failed", error: String((e as Error).message).slice(0, 300), template_name: c.template_name, campaign_id: c.id });
+    const code = (e as any).code || null;
+    const { data: fm } = await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "out", type: "template", body: c.template_name, status: "failed", error: String((e as Error).message).slice(0, 300), error_code: code, template_name: c.template_name, campaign_id: c.id, payload: { event: p.event } }).select("id").single();
     await admin.rpc("wa_campaign_bump", { cid: c.id, d_att: 0, d_sent: 0, d_del: 0, d_read: 0, d_fail: 1, d_rep: 0 });
+    if (fm) await scheduleRetry(c, fm.id, code, 0);
     return "failed";
   }
 }
-
+// retries for failed messages (e.g. 131049 "limited by Meta"), per campaign settings
+export async function scheduleRetry(c: any, messageId: number, code: number | null, attempt: number) {
+  const r = c.retry_cfg || (c.retry ? { on: true, after_hours: 0.5, times: 1, codes: [] } : null);
+  if (!r?.on || attempt >= Number(r.times || 1)) return;
+  const codes: number[] = (r.codes || []).map(Number);
+  const tempCodes = [131049, 130429, 80007, 131056, 131000, 131016, 1, 2];
+  if (codes.length ? !codes.includes(Number(code)) : (code != null && !tempCodes.includes(Number(code)))) return;
+  await admin.from("wa_jobs").insert({ kind: "retry_msg", run_at: new Date(Date.now() + Math.max(0.1, Number(r.after_hours) || 24) * 3600e3).toISOString(), payload: { campaign_id: c.id, message_id: messageId, attempt: attempt + 1 } });
+}
+async function retryMsg(p: any) {
+  const { data: m } = await admin.from("wa_messages").select("*").eq("id", p.message_id).single(); if (!m || m.status !== "failed") return "skip";
+  const { data: c } = await admin.from("wa_campaigns").select("*").eq("id", p.campaign_id).single(); if (!c) return "skip";
+  const ct = await contactById(m.contact_id); if (!ct) return "skip";
+  try {
+    await sendTemplateTo(ct, c.template_name, c.template_lang, c.var_map, c.header_media, { campaignId: c.id, ctx: { event: m.payload?.event || {} } });
+    await admin.from("wa_messages").update({ payload: { ...(m.payload || {}), retried: true, retry_ok: true } }).eq("id", m.id);
+    await admin.rpc("wa_campaign_bump", { cid: c.id, d_att: 0, d_sent: 1, d_del: 0, d_read: 0, d_fail: -1, d_rep: 0 });
+    return "sent";
+  } catch (e) {
+    await admin.from("wa_messages").update({ payload: { ...(m.payload || {}), retried: true }, error: String((e as Error).message).slice(0, 300), error_code: (e as any).code || m.error_code }).eq("id", m.id);
+    await scheduleRetry(c, m.id, (e as any).code || null, Number(p.attempt) || 1);
+    return "failed";
+  }
+}
+// "After the date in a customer field" campaigns, run once a day
+export async function dailyDateCampaigns() {
+  const { data: camps } = await admin.from("wa_campaigns").select("*").eq("kind", "ongoing").eq("status", "live");
+  let n = 0;
+  for (const c of camps || []) {
+    const t = c.trig || {}; if (t.type !== "date_field" || !/^[a-z0-9_]+$/.test(t.field || "")) continue;
+    const off = Number(t.offset_days || 0); // +N = N days after, -N = N days before
+    const target = new Date(Date.now() + 330 * 60000 - off * 864e5).toISOString().slice(0, 10);
+    const yearly = !!t.yearly;
+    const { data: cs } = await admin.from("wa_contacts").select("id,traits").not(`traits->>${t.field}`, "is", null).limit(20000);
+    for (const ct of cs || []) {
+      const v = String(ct.traits?.[t.field] || "").slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
+      if (yearly ? v.slice(5) !== target.slice(5) : v !== target) continue;
+      const at = new Date(); const [hh, mm] = String(t.at || "10:00").split(":").map(Number); const ist = new Date(Date.now() + 330 * 60000); ist.setUTCHours(hh || 10, mm || 0, 0, 0);
+      const runAt = new Date(Math.max(at.getTime(), ist.getTime() - 330 * 60000));
+      await admin.from("wa_jobs").insert({ kind: "ongoing", run_at: runAt.toISOString(), payload: { campaign_id: c.id, contact_id: ct.id, event: { field: t.field, date: v }, name: "date_field", first_at: now() }, dedupe: `date:${c.id}:${ct.id}:${target}` }).then(() => { n++; }, () => {});
+    }
+  }
+  return n;
+}
 // ================= one-time campaign fan-out =================
 export async function campaignRun(id: number, deadline: number) {
   const lockKey = "wa_run_" + id; const lk = await setting(lockKey);
@@ -471,7 +553,7 @@ export async function campaignRun(id: number, deadline: number) {
     while (Date.now() < deadline) {
       const { data: batch, error } = await admin.rpc("wa_audience", { aud: cp.audience || {}, after_id: cursor, lim: per });
       if (error) throw new Error(error.message);
-      if (!batch?.length) { await admin.from("wa_campaigns").update({ status: "completed", finished_at: now(), cursor, updated_at: now() }).eq("id", id); if (cp.retry) await admin.from("wa_jobs").insert({ kind: "campaign_retry", run_at: new Date(Date.now() + 30 * 60000).toISOString(), payload: { campaign_id: id }, dedupe: "retry:" + id }).then(() => {}, () => {}); break; }
+      if (!batch?.length) { await admin.from("wa_campaigns").update({ status: "completed", finished_at: now(), cursor, updated_at: now() }).eq("id", id); if (cp.retry && !cp.retry_cfg) await admin.from("wa_jobs").insert({ kind: "campaign_retry", run_at: new Date(Date.now() + 30 * 60000).toISOString(), payload: { campaign_id: id }, dedupe: "retry:" + id }).then(() => {}, () => {}); break; }
       const { data: already } = await admin.from("wa_messages").select("contact_id").eq("campaign_id", id).in("contact_id", batch.map((x: any) => x.id));
       const skip = new Set((already || []).map((a: any) => a.contact_id));
       const todo = batch.filter((x: any) => !skip.has(x.id) && !(tpl.category === "MARKETING" && !x.opted));
@@ -484,9 +566,11 @@ export async function campaignRun(id: number, deadline: number) {
             const wamid = await sendRaw(c, ct.phone, { type: "template", template: { name: tpl.name, language: { code: tpl.language }, ...(comps.length ? { components: comps } : {}) } });
             await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "out", type: "template", body, payload: { category: tpl.category }, wamid, status: "sent", template_name: tpl.name, campaign_id: id, status_at: now() });
             await admin.from("wa_contacts").update({ last_msg_at: now(), last_preview: "📣 " + body.slice(0, 120), updated_at: now() }).eq("id", ct.id);
+            await admin.from("wa_events").insert({ contact_id: ct.id, name: "notification_sent", props: { campaign_id: id, campaign: cp.name, template: tpl.name } });
             sent++;
           } catch (e) {
-            await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "out", type: "template", body, payload: { category: tpl.category, code: (e as any).code || null }, status: "failed", error: String((e as Error).message).slice(0, 300), template_name: tpl.name, campaign_id: id, status_at: now() });
+            const { data: fm } = await admin.from("wa_messages").insert({ contact_id: ct.id, direction: "out", type: "template", body, payload: { category: tpl.category, code: (e as any).code || null }, status: "failed", error: String((e as Error).message).slice(0, 300), error_code: (e as any).code || null, template_name: tpl.name, campaign_id: id, status_at: now() }).select("id").single();
+            if (fm) await scheduleRetry(cp, fm.id, (e as any).code || null, 0);
             failed++;
             if ((e as any).code === 190 || (e as any).code === 131042) throw e;
           }
@@ -542,6 +626,7 @@ async function runJob(j: any) {
     await runFrom(ct, wf, s, p.node || null); return "resumed";
   }
   if (j.kind === "ongoing") return await runOngoing(p);
+  if (j.kind === "retry_msg") return await retryMsg(p);
   if (j.kind === "campaign_retry") return JSON.stringify(await campaignRetry(p.campaign_id));
   if (j.kind === "webhook_out") {
     const { data: h } = await admin.from("wa_webhooks_out").select("*").eq("id", p.hook).single(); if (!h || !h.enabled) return "off";

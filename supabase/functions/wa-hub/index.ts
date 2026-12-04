@@ -4,8 +4,10 @@ import { admin, ai, addEvent, bg, cfg, contactById, emit, friendly, graph, hmacH
 import { afterInbound, campaignRun, getChat, kbCrawl, kbIngest, sendCsat, startWorkflow, tick, triggerEvent } from "./engine.ts";
 import { razorpayWebhook, sendMenu, shopPoll } from "./commerce.ts";
 import { importShopify } from "./importer.ts";
+import { handleShopifyWebhook, pixel, recompute, registerWebhooks, scopes, syncAll, verifyShopify } from "./shopify.ts";
+import { dailyDateCampaigns, scheduleRetry } from "./engine.ts";
 
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key, x-api-key", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key, x-api-key, x-shopify-hmac-sha256, x-shopify-topic", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const J = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
 // ---------- outbound from the app ----------
@@ -48,7 +50,9 @@ async function handleStatus(s: any) {
   const old = m.status || "sent", nw = String(s.status || "");
   if (!(nw in RANK) || RANK[nw] <= (RANK[old] || 0) || old === "failed") return;
   const err = s.errors?.[0] ? friendly({ code: s.errors[0].code, message: s.errors[0].error_data?.details || s.errors[0].title || s.errors[0].message }, 400) : null;
-  await admin.from("wa_messages").update({ status: nw, status_at: new Date(Number(s.timestamp) * 1000 || Date.now()).toISOString(), ...(err ? { error: err } : {}) }).eq("id", m.id);
+  const ecode = s.errors?.[0]?.code ? Number(s.errors[0].code) : null;
+  await admin.from("wa_messages").update({ status: nw, status_at: new Date(Number(s.timestamp) * 1000 || Date.now()).toISOString(), ...(err ? { error: err, error_code: ecode } : {}) }).eq("id", m.id);
+  if (nw === "failed" && m.campaign_id) { const { data: cp } = await admin.from("wa_campaigns").select("*").eq("id", m.campaign_id).single(); if (cp) await scheduleRetry(cp, m.id, ecode, 0); }
   await emit("message_status", { wamid: s.id, status: nw, contact_id: m.contact_id, campaign_id: m.campaign_id, error: err });
   if (m.campaign_id) {
     const dDel = (nw === "delivered" || nw === "read") && RANK[old] < 2 ? 1 : 0;
@@ -105,7 +109,11 @@ async function handleInbound(m: any, contacts: any[]) {
   const txt = String(x.body || "").trim().toUpperCase();
   if (["STOP", "UNSUBSCRIBE", "STOP ALL", "OPT OUT"].includes(txt)) { await admin.from("wa_contacts").update({ opted: false, opted_out_at: now() }).eq("id", ct.id); await addEvent(ct.id, "opted_out", {}); }
   else if (["START", "SUBSCRIBE", "UNSTOP"].includes(txt) && !ct.opted) { await admin.from("wa_contacts").update({ opted: true, opted_out_at: null }).eq("id", ct.id); await addEvent(ct.id, "opted_in", {}); }
-  if (m.referral) await addEvent(ct.id, "ad_click", { source_url: m.referral.source_url, headline: m.referral.headline, ad_id: m.referral.source_id });
+  if (m.referral) {
+    const r = m.referral;
+    await admin.from("wa_contacts").update({ traits: { ...(ct.traits || {}), ctwa_clid: r.ctwa_clid || null, source_id: r.source_id || null, source_url: r.source_url || null, ctwa_headline: r.headline || null, ctwa_at: now() }, ...(isNew ? { source: "ctwa" } : {}), tags: [...new Set([...(ct.tags || []), "ctwa"])] }).eq("id", ct.id);
+    await addEvent(ct.id, "ctwa_notification", { source_url: r.source_url, headline: r.headline, body: r.body, ad_id: r.source_id, source_type: r.source_type, ctwa_clid: r.ctwa_clid, media_type: r.media_type });
+  }
   if (x.type === "form") await addEvent(ct.id, "form_submitted", x.payload.form || {});
   // campaign reply attribution
   const { data: lastOut } = await admin.from("wa_messages").select("id,campaign_id,payload").eq("contact_id", ct.id).eq("direction", "out").not("campaign_id", "is", null).gte("created_at", new Date(Date.now() - 3 * 864e5).toISOString()).order("id", { ascending: false }).limit(1);
@@ -113,6 +121,7 @@ async function handleInbound(m: any, contacts: any[]) {
   if (lo && !lo.payload?.replied) {
     await admin.from("wa_messages").update({ payload: { ...(lo.payload || {}), replied: true } }).eq("id", lo.id);
     await admin.rpc("wa_campaign_bump", { cid: lo.campaign_id, d_att: 0, d_sent: 0, d_del: 0, d_read: 0, d_fail: 0, d_rep: 1 });
+    await admin.from("wa_events").insert({ contact_id: ct.id, name: "notification_replied", props: { campaign_id: lo.campaign_id, reply: String(x.body || "").slice(0, 200) } });
   }
   if (x.media) { const tok = await secret("wa_token"); if (tok) bg(saveMedia(tok, x.media, ct.id, m.id, x.payload?.mime)); }
   try { await afterInbound(ct, x, m, flags); } catch (e) { console.error("afterInbound", e); }
@@ -145,8 +154,7 @@ async function syncTemplates() {
     rows.forEach((r: any) => seen.push(r.id)); n += rows.length;
     url = d.paging?.next || null;
   }
-  if (seen.length) await admin.from("wa_templates").delete().not("id", "in", `(${seen.map((s) => `"${s}"`).join(",")})`);
-  else await admin.from("wa_templates").delete().neq("id", "");
+  if (seen.length) await admin.from("wa_templates").update({ status: "DELETED", deleted_at: now() }).is("deleted_at", null).not("id", "in", `(${seen.map((s) => `"${s}"`).join(",")})`);
   await put("wa_templates_sync", now());
   return n;
 }
@@ -161,6 +169,11 @@ async function metaUpload(path: string) {
   return d.h as string;
 }
 async function createTemplate(b: any) {
+  const langs: string[] = (b.languages && b.languages.length ? b.languages : [b.language || "en"]).slice(0, 10);
+  if (langs.length > 1) { let last: any = null; for (const l of langs) { const tr = (b.translations || {})[l] || {}; last = await createTemplate1({ ...b, language: l, body: tr.body || b.body, footer: tr.footer ?? b.footer, header_text: tr.header_text ?? b.header_text, languages: null }); } return last; }
+  return await createTemplate1({ ...b, language: langs[0] });
+}
+async function createTemplate1(b: any) {
   const c = await cfg(true); if (!c.waba) throw new Error("Add the WhatsApp Business Account ID in Settings.");
   const name = String(b.name || "").toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 512);
   if (!name) throw new Error("Give the template a name");
@@ -179,9 +192,32 @@ async function createTemplate(b: any) {
     if (x.type === "PHONE_NUMBER" && x.text && x.phone) btns.push({ type: "PHONE_NUMBER", text: String(x.text).slice(0, 25), phone_number: x.phone });
     if (x.type === "COPY_CODE" && x.example) btns.push({ type: "COPY_CODE", example: String(x.example).slice(0, 15) });
   }
+  if (b.type === "catalog") btns.splice(0, btns.length, { type: "CATALOG", text: "View catalog" });
+  if (b.type === "flow") { if (!b.flow_id) throw new Error("Enter the WhatsApp Flow ID"); btns.splice(0, btns.length, { type: "FLOW", text: String(b.flow_text || "Open form").slice(0, 25), flow_id: String(b.flow_id), flow_action: "navigate", ...(b.flow_screen ? { navigate_screen: b.flow_screen } : {}) }); }
+  if (b.type === "simple") btns.splice(0, btns.length);
   if (btns.length) comps.push({ type: "BUTTONS", buttons: btns });
+  if (b.type === "lto") { const bi = comps.findIndex((x) => x.type === "BODY"); comps.splice(bi, 0, { type: "LIMITED_TIME_OFFER", limited_time_offer: { text: String(b.lto_text || "Limited time offer").slice(0, 16), has_expiration: !!b.lto_expiry } }); const fi = comps.findIndex((x) => x.type === "FOOTER"); if (fi >= 0) comps.splice(fi, 1); }
+  if (b.type === "carousel") {
+    const hi = comps.findIndex((x) => x.type === "HEADER"); if (hi >= 0) comps.splice(hi, 1);
+    const bi2 = comps.findIndex((x) => x.type === "BUTTONS"); if (bi2 >= 0) comps.splice(bi2, 1);
+    const fi2 = comps.findIndex((x) => x.type === "FOOTER"); if (fi2 >= 0) comps.splice(fi2, 1);
+    const cards: any[] = [];
+    for (const cd of (b.cards || []).slice(0, 10)) {
+      if (!cd.header_path) throw new Error("Each carousel card needs an image or video");
+      const cc: any[] = [{ type: "HEADER", format: cd.kind === "VIDEO" ? "VIDEO" : "IMAGE", example: { header_handle: [await metaUpload(cd.header_path)] } }];
+      const nvc = (String(cd.body || "").match(/\{\{\d+\}\}/g) || []).length;
+      cc.push({ type: "BODY", text: String(cd.body || "").slice(0, 160), ...(nvc ? { example: { body_text: [Array.from({ length: nvc }, (_, i) => (cd.examples || [])[i] || "sample")] } } : {}) });
+      const cb: any[] = [];
+      for (const x of (cd.buttons || []).slice(0, 2)) { if (x.type === "QUICK_REPLY" && x.text) cb.push({ type: "QUICK_REPLY", text: String(x.text).slice(0, 25) }); if (x.type === "URL" && x.text) { const url = x.track ? HUB + "?l={{1}}" : x.url; cb.push({ type: "URL", text: String(x.text).slice(0, 25), url, ...(/\{\{1\}\}/.test(url) ? { example: [url.replace("{{1}}", "demo")] } : {}) }); } }
+      if (!cb.length) throw new Error("Each carousel card needs at least one button");
+      cc.push({ type: "BUTTONS", buttons: cb });
+      cards.push({ components: cc });
+    }
+    if (cards.length < 2) throw new Error("A carousel needs at least 2 cards");
+    comps.push({ type: "CAROUSEL", cards });
+  }
   const d = await graph(`${c.waba}/message_templates`, c.token, { method: "POST", body: JSON.stringify({ name, language: b.language || "en", category: ["MARKETING", "UTILITY", "AUTHENTICATION"].includes(b.category) ? b.category : "MARKETING", allow_category_change: true, components: comps }) });
-  await admin.from("wa_templates").upsert({ id: String(d.id), name, language: b.language || "en", category: d.category || b.category || "MARKETING", status: d.status || "PENDING", components: comps, updated_at: now() });
+  await admin.from("wa_templates").upsert({ id: String(d.id), name, language: b.language || "en", category: d.category || b.category || "MARKETING", status: d.status || "PENDING", components: comps, display_name: b.display_name || null, updated_at: now() });
   return d;
 }
 const STARTER = [
@@ -263,6 +299,13 @@ Deno.serve(async (req) => {
     return new Response("Putchi WhatsApp hub", { status: 200 });
   }
   const raw = await req.text();
+  if (u.searchParams.get("shopify")) {
+    if (!(await verifyShopify(raw, req.headers.get("x-shopify-hmac-sha256")))) return new Response("bad hmac", { status: 401 });
+    const topic = req.headers.get("x-shopify-topic") || ""; let pb: any = {}; try { pb = JSON.parse(raw); } catch (_) { /* */ }
+    bg(handleShopifyWebhook(topic, pb).catch((e) => console.error("shopify wh", topic, e)));
+    return new Response("ok", { status: 200 });
+  }
+  if (u.searchParams.get("px")) { let pb: any = {}; try { pb = JSON.parse(raw); } catch (_) { /* */ } if (raw.length > 4000) return J({ ok: false }, 413); try { return J(await pixel(pb)); } catch (_) { return J({ ok: false }); } }
   if (u.searchParams.get("razorpay") || path.endsWith("/razorpay")) { const r = await razorpayWebhook(raw, req.headers.get("x-razorpay-signature")); return new Response(r.status === 200 ? "ok" : "bad", { status: r.status }); }
   let b: any = {}; try { b = JSON.parse(raw || "{}"); } catch (_) { /* */ }
   if (b.object === "whatsapp_business_account") {
@@ -315,6 +358,71 @@ Deno.serve(async (req) => {
     }
     if (act === "tick") { if (!cron) return J({ error: "cron only" }, 403); await tick(); return J({ ok: true }); }
     if (act === "shop_poll") { needMgr(); return J({ ok: true, ...(await shopPoll()) }); }
+    if (act === "shop_sync") {
+      needMgr();
+      const self = async (body: any) => { const k = await secret("cron_key"); try { await fetch(HUB, { method: "POST", headers: { "Content-Type": "application/json", "x-cron-key": k || "" }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) }); } catch (_) { /* fire and forget */ } };
+      if (!b.step) { await put("wa_sync_status", JSON.stringify({ state: "running", step: "orders", orders: 0, customers: 0, at: now() })); await admin.from("app_settings").delete().eq("key", "wa_import_min"); }
+      bg(syncAll(String(b.step || "orders"), b.cursor || null, Number(b.chain) || 0, self).catch(async (e: Error) => { await put("wa_sync_status", JSON.stringify({ state: "error", error: String(e.message).slice(0, 300), at: now() })); }));
+      return J({ ok: true, background: true });
+    }
+    if (act === "shop_webhooks") { needMgr(); return J({ ok: true, results: await registerWebhooks() }); }
+    if (act === "shop_scopes") { return J({ ok: true, scopes: await scopes() }); }
+    if (act === "daily") { if (!cron) return J({ error: "cron only" }, 403); return J({ ok: true, date_jobs: await dailyDateCampaigns() }); }
+    if (act === "recompute") { needMgr(); const ids = (b.ids || []).map(Number); if (ids.length) await recompute(ids); else await admin.rpc("wa_recompute_all"); return J({ ok: true }); }
+    if (act === "set_field") {
+      const cid = Number(b.contact_id); const key = String(b.key || "").toLowerCase().replace(/[^a-z0-9_]/g, "_"); if (!cid || !key) throw new Error("Missing field");
+      const ct = await contactById(cid); const old = ct?.traits?.[key]; const val = b.value === "" ? null : b.value;
+      const traits = { ...(ct?.traits || {}) }; if (val == null) delete traits[key]; else traits[key] = val;
+      await admin.from("wa_contacts").update({ traits, updated_at: now() }).eq("id", cid);
+      if (String(old ?? "") !== String(val ?? "")) { const eid = await addEvent(cid, "field_updated", { field: key, old_value: old ?? null, new_value: val }); await triggerEvent({ ...ct, traits }, "field_updated", { field: key, old_value: old ?? null, new_value: val }, eid); }
+      return J({ ok: true });
+    }
+    if (act === "report") {
+      const kind = String(b.kind || "summary"); const from = b.from || new Date(Date.now() - 30 * 864e5).toISOString(); const to = b.to || now();
+      const { data: rep } = await admin.from("wa_reports").insert({ kind, params: { from, to, filters: b.filters || {} }, created_by: uid }).select("id").single();
+      bg((async () => {
+        try {
+          const esc2 = (v: any) => { const x = v == null ? "" : String(v); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+          const rows: any[][] = [];
+          const f = b.filters || {};
+          let cq = admin.from("wa_campaigns").select("*").gte("created_at", from).lte("created_at", to);
+          if (f.campaign_id) cq = cq.eq("id", Number(f.campaign_id)); if (f.status) cq = cq.eq("status", f.status); if (f.kind) cq = cq.eq("kind", f.kind); if (f.created_by) cq = cq.eq("created_by", f.created_by);
+          const { data: camps } = await cq;
+          const { data: ppl } = await admin.from("profiles").select("id,name");
+          const pn = (id: string) => (ppl || []).find((p: any) => p.id === id)?.name || "";
+          if (kind === "summary") {
+            rows.push(["Campaign", "Type", "Template", "Status", "Created by", "Set live", "Attempted", "Sent", "Delivered", "Delivered %", "Read", "Read %", "Replied", "Replied %", "Failed", "Clicks", "Orders", "Revenue"]);
+            for (const c of camps || []) rows.push([c.name, c.kind, c.template_name, c.status, pn(c.created_by), c.started_at, c.attempted, c.sent, c.delivered, c.sent ? Math.round(c.delivered * 100 / c.sent) : "", c.read, c.delivered ? Math.round(c.read * 100 / c.delivered) : "", c.replied, c.delivered ? Math.round(c.replied * 100 / c.delivered) : "", c.failed, c.clicks, c.orders, c.revenue]);
+          } else if (kind === "detailed") {
+            rows.push(["Campaign", "Phone", "Name", "Template", "Status", "Error code", "Error", "Sent at", "Status at", "Replied", "Clicked", "Converted"]);
+            const ids = (camps || []).map((c: any) => c.id);
+            for (let i = 0; i < ids.length; i++) {
+              let off = 0;
+              while (true) {
+                const { data: ms } = await admin.from("wa_messages").select("contact_id,template_name,status,error,error_code,created_at,status_at,payload").eq("campaign_id", ids[i]).order("id").range(off, off + 999);
+                if (!ms?.length) break;
+                const { data: cs } = await admin.from("wa_contacts").select("id,phone,name").in("id", [...new Set(ms.map((m: any) => m.contact_id))]);
+                const cm = new Map((cs || []).map((c: any) => [c.id, c]));
+                for (const m of ms) { const c: any = cm.get(m.contact_id) || {}; rows.push([(camps || [])[i].name, c.phone, c.name, m.template_name, m.status, m.error_code, m.error, m.created_at, m.status_at, m.payload?.replied ? "yes" : "", "", m.payload?.converted ? "yes" : ""]); }
+                off += 1000; if (ms.length < 1000 || rows.length > 200000) break;
+              }
+            }
+          } else {
+            rows.push(["Date", "Phone", "Name", "Ad headline", "Ad ID", "Source URL", "CTWA clid", "Ordered after (7d)", "Order value"]);
+            const { data: ev } = await admin.from("wa_events").select("contact_id,props,created_at").eq("name", "ctwa_notification").gte("created_at", from).lte("created_at", to).limit(20000);
+            const cids = [...new Set((ev || []).map((e: any) => e.contact_id))];
+            const { data: cs } = cids.length ? await admin.from("wa_contacts").select("id,phone,name").in("id", cids) : { data: [] as any[] };
+            const { data: os } = cids.length ? await admin.from("shop_orders").select("contact_id,total,created_at").in("contact_id", cids).is("cancelled_at", null) : { data: [] as any[] };
+            for (const e of ev || []) { const c: any = (cs || []).find((x: any) => x.id === e.contact_id) || {}; const od = (os || []).filter((o: any) => o.contact_id === e.contact_id && o.created_at >= e.created_at && new Date(o.created_at).getTime() - new Date(e.created_at).getTime() < 7 * 864e5); rows.push([e.created_at, c.phone, c.name, e.props?.headline, e.props?.ad_id, e.props?.source_url, e.props?.ctwa_clid, od.length ? "yes" : "", od.reduce((a: number, o: any) => a + Number(o.total || 0), 0) || ""]); }
+          }
+          const csv = "\ufeff" + rows.map((r) => r.map(esc2).join(",")).join("\n");
+          const path = `reports/${rep!.id}-${kind}.csv`;
+          await admin.storage.from("wa-media").upload(path, new TextEncoder().encode(csv), { contentType: "text/csv", upsert: true });
+          await admin.from("wa_reports").update({ status: "done", path, rows: rows.length - 1 }).eq("id", rep!.id);
+        } catch (e) { await admin.from("wa_reports").update({ status: "error", error: String((e as Error).message).slice(0, 300) }).eq("id", rep!.id); }
+      })());
+      return J({ ok: true, id: rep!.id });
+    }
     if (act === "status") {
       const c = await cfg(true);
       const ph = await graph(`${c.phone}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,code_verification_status,name_status,throughput,platform_type`, c.token);
@@ -351,7 +459,8 @@ Deno.serve(async (req) => {
     if (act === "sync_templates") return J({ ok: true, count: await syncTemplates() });
     if (act === "create_template") { needMgr(); return J({ ok: true, template: await createTemplate(b) }); }
     if (act === "seed_templates") { needMgr(); const out: any[] = []; for (const t of STARTER) { try { await createTemplate({ ...t, language: "en" }); out.push({ name: t.name, ok: true }); } catch (e) { out.push({ name: t.name, error: String((e as Error).message) }); } } return J({ ok: true, results: out }); }
-    if (act === "delete_template") { needMgr(); const c = await cfg(true); await graph(`${c.waba}/message_templates?name=${encodeURIComponent(String(b.name || ""))}`, c.token, { method: "DELETE" }); await admin.from("wa_templates").delete().eq("name", String(b.name || "")); return J({ ok: true }); }
+    if (act === "delete_template") { needMgr(); const c = await cfg(true); try { await graph(`${c.waba}/message_templates?name=${encodeURIComponent(String(b.name || ""))}`, c.token, { method: "DELETE" }); } catch (e) { if (!/not found|does not exist/i.test(String((e as Error).message))) throw e; } await admin.from("wa_templates").update({ status: "DELETED", deleted_at: now() }).eq("name", String(b.name || "")); return J({ ok: true }); }
+    if (act === "restore_template") { needMgr(); const { data: t } = await admin.from("wa_templates").select("*").eq("id", String(b.id)).single(); if (!t) throw new Error("Not found"); const nm = String(b.name || (t.name + "_v2")); const c = await cfg(true); const comps = (t.components || []).map((x: any) => x.type === "HEADER" && ["IMAGE", "VIDEO", "DOCUMENT"].includes(x.format) ? { ...x } : x); const d = await graph(`${c.waba}/message_templates`, c.token, { method: "POST", body: JSON.stringify({ name: nm, language: t.language, category: t.category, allow_category_change: true, components: comps }) }); await admin.from("wa_templates").upsert({ id: String(d.id), name: nm, language: t.language, category: d.category || t.category, status: d.status || "PENDING", components: comps, created_by: uid, updated_at: now() }); return J({ ok: true }); }
     if (act === "meta_upload") { needMgr(); return J({ ok: true, handle: await metaUpload(String(b.path || "")) }); }
     if (act === "ai_template") { return J({ ok: true, draft: await aiTemplate(String(b.description || ""), String(b.category || "")) }); }
     if (act === "ai_faq") { needMgr(); return J({ ok: true, count: await aiFaq() }); }
