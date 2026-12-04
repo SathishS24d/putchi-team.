@@ -301,7 +301,7 @@ Deno.serve(async (req) => {
   const raw = await req.text();
   if (u.searchParams.get("shopify")) {
     if (!(await verifyShopify(raw, req.headers.get("x-shopify-hmac-sha256")))) return new Response("bad hmac", { status: 401 });
-    const topic = req.headers.get("x-shopify-topic") || ""; let pb: any = {}; try { pb = JSON.parse(raw); } catch (_) { /* */ }
+    const topic = req.headers.get("x-shopify-topic") || ""; let pb: any = {}; try { pb = JSON.parse(raw.replace(/\\u0000/g, "")); } catch (_) { /* */ }
     bg(handleShopifyWebhook(topic, pb).catch((e) => console.error("shopify wh", topic, e)));
     return new Response("ok", { status: 200 });
   }
@@ -366,11 +366,11 @@ Deno.serve(async (req) => {
       if (!b.step) {
         if (cur0.state === "running" && Date.now() - new Date(cur0.at || 0).getTime() < 5 * 60000 && !b.force) return J({ ok: true, already: true, status: cur0 });
         b.run = crypto.randomUUID();
-        await put("wa_sync_status", JSON.stringify({ state: "running", step: "orders", orders: 0, customers: 0, at: now(), run: b.run })); await admin.from("app_settings").delete().eq("key", "wa_import_min");
+        await put("wa_sync_status", JSON.stringify({ state: "running", step: b.from_step === "customers" ? "customers" : "orders", orders: 0, customers: 0, at: now(), run: b.run, q: b.q ? String(b.q).slice(0, 200) : undefined })); await admin.from("app_settings").delete().eq("key", "wa_import_min");
       }
       const run = b.run || null;
       const selfR = (body: any) => self({ ...body, run });
-      bg(syncAll(String(b.step || "orders"), b.cursor || null, Number(b.chain) || 0, selfR, run).catch(async (e: Error) => { await put("wa_sync_status", JSON.stringify({ state: "error", error: String(e.message).slice(0, 300), at: now() })); }));
+      bg(syncAll(String(b.step || (b.from_step === "customers" ? "customers" : "orders")), b.cursor || null, Number(b.chain) || 0, selfR, run).catch(async (e: Error) => { const c = JSON.parse((await setting("wa_sync_status", "{}")) || "{}"); await put("wa_sync_status", JSON.stringify({ ...c, state: "error", error: String(e.message).slice(0, 300), at: now() })); }));
       return J({ ok: true, background: true });
     }
     if (act === "shop_webhooks") { needMgr(); return J({ ok: true, results: await registerWebhooks() }); }

@@ -93,8 +93,8 @@ export async function syncAll(step: string, cursor: string | null, chain: number
     let custOk = (await setting("wa_import_min")) !== "1";
     do {
       let d: any;
-      try { d = await gql(s, token, Q_ORDERS(custOk), { c: cursor, q: null }); }
-      catch (e) { if (custOk && /access|customer|email|phone|denied/i.test(String((e as Error).message))) { custOk = false; await put("wa_import_min", "1"); d = await gql(s, token, Q_ORDERS(false), { c: cursor, q: null }); } else throw e; }
+      try { d = await gql(s, token, Q_ORDERS(custOk), { c: cursor, q: st.q || null }); }
+      catch (e) { if (custOk && /access|customer|email|phone|denied/i.test(String((e as Error).message))) { custOk = false; await put("wa_import_min", "1"); d = await gql(s, token, Q_ORDERS(false), { c: cursor, q: st.q || null }); } else throw e; }
       const list = d.orders.nodes.filter((o: any) => !o.test).map(fromGql);
       const touched = await saveOrders(list); await recompute(touched);
       st.orders = (st.orders || 0) + list.length; st.state = "running"; st.step = "orders"; st.at = now(); st.cursor = d.orders.pageInfo.hasNextPage ? d.orders.pageInfo.endCursor : null; if (await stale()) return; await put("wa_sync_status", JSON.stringify(st));

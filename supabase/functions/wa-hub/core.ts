@@ -263,7 +263,7 @@ export async function gql(shop: string, token: string, query: string, variables:
   for (let a = 0; a < 6; a++) {
     const r = await fetch(`https://${shop}/admin/api/2026-07/graphql.json`, { method: "POST", headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": token }, body: JSON.stringify({ query, variables }) });
     if (r.status === 429) { await sleep(1500); continue; }
-    const j: any = await r.json().catch(() => ({}));
+    const j: any = await r.text().then((t) => JSON.parse(t.replace(/\\u0000/g, ""))).catch(() => ({})); // Postgres can't store NUL characters
     if (!r.ok) throw new Error("Shopify API " + r.status);
     if (j.errors) { const s = JSON.stringify(j.errors); if (/THROTTLED/i.test(s)) { await sleep(2000); continue; } throw new Error("Shopify: " + s.slice(0, 300)); }
     const th = j.extensions?.cost?.throttleStatus;

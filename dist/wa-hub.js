@@ -396,7 +396,7 @@ async function gql(shop2, token, query, variables = {}) {
       await sleep(1500);
       continue;
     }
-    const j = await r.json().catch(() => ({}));
+    const j = await r.text().then((t) => JSON.parse(t.replace(/\\u0000/g, ""))).catch(() => ({}));
     if (!r.ok) throw new Error("Shopify API " + r.status);
     if (j.errors) {
       const s = JSON.stringify(j.errors);
@@ -660,12 +660,12 @@ async function syncAll(step, cursor, chain, selfCall2, run = null) {
     do {
       let d;
       try {
-        d = await gql(s, token, Q_ORDERS(custOk), { c: cursor, q: null });
+        d = await gql(s, token, Q_ORDERS(custOk), { c: cursor, q: st.q || null });
       } catch (e) {
         if (custOk && /access|customer|email|phone|denied/i.test(String(e.message))) {
           custOk = false;
           await put("wa_import_min", "1");
-          d = await gql(s, token, Q_ORDERS(false), { c: cursor, q: null });
+          d = await gql(s, token, Q_ORDERS(false), { c: cursor, q: st.q || null });
         } else throw e;
       }
       const list = d.orders.nodes.filter((o) => !o.test).map(fromGql);
@@ -2902,7 +2902,7 @@ Deno.serve(async (req) => {
     const topic = req.headers.get("x-shopify-topic") || "";
     let pb = {};
     try {
-      pb = JSON.parse(raw);
+      pb = JSON.parse(raw.replace(/\\u0000/g, ""));
     } catch (_) {
     }
     bg(handleShopifyWebhook(topic, pb).catch((e) => console.error("shopify wh", topic, e)));
@@ -3024,13 +3024,14 @@ Deno.serve(async (req) => {
       if (!b.step) {
         if (cur0.state === "running" && Date.now() - new Date(cur0.at || 0).getTime() < 5 * 6e4 && !b.force) return J({ ok: true, already: true, status: cur0 });
         b.run = crypto.randomUUID();
-        await put("wa_sync_status", JSON.stringify({ state: "running", step: "orders", orders: 0, customers: 0, at: now(), run: b.run }));
+        await put("wa_sync_status", JSON.stringify({ state: "running", step: b.from_step === "customers" ? "customers" : "orders", orders: 0, customers: 0, at: now(), run: b.run, q: b.q ? String(b.q).slice(0, 200) : void 0 }));
         await admin.from("app_settings").delete().eq("key", "wa_import_min");
       }
       const run = b.run || null;
       const selfR = (body) => self({ ...body, run });
-      bg(syncAll(String(b.step || "orders"), b.cursor || null, Number(b.chain) || 0, selfR, run).catch(async (e) => {
-        await put("wa_sync_status", JSON.stringify({ state: "error", error: String(e.message).slice(0, 300), at: now() }));
+      bg(syncAll(String(b.step || (b.from_step === "customers" ? "customers" : "orders")), b.cursor || null, Number(b.chain) || 0, selfR, run).catch(async (e) => {
+        const c = JSON.parse(await setting("wa_sync_status", "{}") || "{}");
+        await put("wa_sync_status", JSON.stringify({ ...c, state: "error", error: String(e.message).slice(0, 300), at: now() }));
       }));
       return J({ ok: true, background: true });
     }
