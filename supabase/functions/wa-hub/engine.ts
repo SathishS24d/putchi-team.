@@ -461,7 +461,7 @@ export async function campaignRun(id: number, deadline: number) {
   if (lk && Date.now() - Number(lk) < 90000) return { skipped: "running" };
   await put(lockKey, String(Date.now()));
   try {
-    const c = await cfg();
+    const c = await cfg(true);
     const { data: cp } = await admin.from("wa_campaigns").select("*").eq("id", id).single();
     if (!cp || cp.status !== "sending") return { skipped: cp?.status };
     const tpl = await getTemplate(cp.template_name, cp.template_lang);

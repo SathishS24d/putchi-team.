@@ -16,10 +16,13 @@ export async function setting(k: string, d = "") { const { data } = await admin.
 export async function settingJ(k: string, d: any = {}) { try { const v = await setting(k, ""); return v ? { ...d, ...JSON.parse(v) } : d; } catch (_) { return d; } }
 export async function put(k: string, v: string) { await admin.from("app_settings").upsert({ key: k, value: v, updated_at: now() }); }
 export async function bump(k: string, d = 1) { await admin.rpc("wa_bump", { k, d }); }
-export async function cfg() {
+const NOT_CONNECTED = "WhatsApp is not connected yet. Open WhatsApp → Settings and add the number.";
+export const SIM_PHONE = "+910000000001";
+// strict=false lets simulator traffic run before a number is connected
+export async function cfg(strict = false) {
   const [token, phone, waba] = await Promise.all([secret("wa_token"), secret("wa_phone_id"), secret("wa_waba_id")]);
-  if (!token || !phone) throw new Error("WhatsApp is not connected yet. Open WhatsApp → Settings and add the number.");
-  return { token, phone, waba: waba || "" };
+  if (!token || !phone) { if (strict) throw new Error(NOT_CONNECTED); return { token: "", phone: "", waba: waba || "", missing: true }; }
+  return { token, phone, waba: waba || "", missing: false };
 }
 
 // ---------- Meta Graph ----------
@@ -48,7 +51,9 @@ export async function graph(path: string, token: string, init: RequestInit = {})
   if (!r.ok || d?.error) { const err: any = new Error(friendly(d?.error, r.status)); err.code = d?.error?.code; throw err; }
   return d;
 }
-export async function sendRaw(c: { token: string; phone: string }, to: string, msg: any) {
+export async function sendRaw(c: { token: string; phone: string; missing?: boolean }, to: string, msg: any) {
+  if (to === SIM_PHONE) return "sim." + randId(14); // simulator: never leaves the app
+  if (c.missing || !c.token) throw new Error(NOT_CONNECTED);
   const d = await graph(`${c.phone}/messages`, c.token, { method: "POST", body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: to.replace(/^\+/, ""), ...msg }) });
   return d?.messages?.[0]?.id as string;
 }

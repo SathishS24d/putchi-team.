@@ -135,7 +135,7 @@ async function handleWebhook(body: any) {
 
 // ---------- templates ----------
 async function syncTemplates() {
-  const c = await cfg(); if (!c.waba) throw new Error("Add the WhatsApp Business Account ID in Settings.");
+  const c = await cfg(true); if (!c.waba) throw new Error("Add the WhatsApp Business Account ID in Settings.");
   let url: string | null = `${c.waba}/message_templates?fields=id,name,language,status,category,components,quality_score,rejected_reason&limit=100`;
   const seen: string[] = []; let n = 0;
   while (url) {
@@ -151,7 +151,7 @@ async function syncTemplates() {
   return n;
 }
 async function metaUpload(path: string) {
-  const appId = await secret("wa_app_id"); const c = await cfg();
+  const appId = await secret("wa_app_id"); const c = await cfg(true);
   if (!appId) throw new Error("Add your Meta App ID in WhatsApp → Settings to upload media.");
   const { data: f, error } = await admin.storage.from("wa-media").download(path); if (error || !f) throw new Error("File not found");
   const buf = new Uint8Array(await f.arrayBuffer());
@@ -161,7 +161,7 @@ async function metaUpload(path: string) {
   return d.h as string;
 }
 async function createTemplate(b: any) {
-  const c = await cfg(); if (!c.waba) throw new Error("Add the WhatsApp Business Account ID in Settings.");
+  const c = await cfg(true); if (!c.waba) throw new Error("Add the WhatsApp Business Account ID in Settings.");
   const name = String(b.name || "").toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 512);
   if (!name) throw new Error("Give the template a name");
   const body = String(b.body || "").trim(); if (!body) throw new Error("Write the message body");
@@ -292,15 +292,30 @@ Deno.serve(async (req) => {
     const act = String(b.action || "");
     const needMgr = () => { if (!mgr) throw new Error("Only founders and admins can do this"); };
 
+    if (act === "simulate") {
+      needMgr();
+      const { SIM_PHONE } = await import("./core.ts");
+      const { data: ex } = await admin.from("wa_contacts").select("id").eq("phone", SIM_PHONE).maybeSingle();
+      if (b.reset && ex) { await admin.from("wa_contacts").delete().eq("id", ex.id); }
+      if (b.reset) return J({ ok: true });
+      if (!ex) await admin.from("wa_contacts").insert({ phone: SIM_PHONE, name: "Simulator", tags: ["test"], source: "manual" });
+      const m: any = { from: SIM_PHONE.replace("+", ""), id: "sim.in." + randId(12), timestamp: String(Math.floor(Date.now() / 1000)) };
+      if (b.reply_id) { m.type = "interactive"; m.interactive = { type: String(b.reply_id).includes(":") && b.list ? "list_reply" : "button_reply", [b.list ? "list_reply" : "button_reply"]: { id: b.reply_id, title: b.text || "" } }; }
+      else if (b.button) { m.type = "button"; m.button = { text: b.text, payload: b.text }; if (b.context) m.context = { id: b.context }; }
+      else { m.type = "text"; m.text = { body: String(b.text || "") }; }
+      await handleInbound(m, [{ wa_id: m.from, profile: { name: "Simulator" } }]);
+      const { data: ct } = await admin.from("wa_contacts").select("id").eq("phone", SIM_PHONE).single();
+      return J({ ok: true, contact_id: ct?.id });
+    }
     if (act === "tick") { if (!cron) return J({ error: "cron only" }, 403); await tick(); return J({ ok: true }); }
     if (act === "shop_poll") { needMgr(); return J({ ok: true, ...(await shopPoll()) }); }
     if (act === "status") {
-      const c = await cfg();
+      const c = await cfg(true);
       const ph = await graph(`${c.phone}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,code_verification_status,name_status,throughput,platform_type`, c.token);
       let waba: any = null; if (c.waba) { try { waba = await graph(`${c.waba}?fields=name,account_review_status,business_verification_status`, c.token); } catch (e) { waba = { error: String((e as Error).message) }; } }
       return J({ ok: true, phone: ph, waba, webhook: HUB });
     }
-    if (act === "subscribe") { needMgr(); const c = await cfg(); if (!c.waba) throw new Error("Add the WhatsApp Business Account ID first"); await graph(`${c.waba}/subscribed_apps`, c.token, { method: "POST" }); return J({ ok: true }); }
+    if (act === "subscribe") { needMgr(); const c = await cfg(true); if (!c.waba) throw new Error("Add the WhatsApp Business Account ID first"); await graph(`${c.waba}/subscribed_apps`, c.token, { method: "POST" }); return J({ ok: true }); }
     if (act === "send_text") return J({ ok: true, message: await sendFromApp(Number(b.contact_id), "text", b, uid) });
     if (act === "send_media") return J({ ok: true, message: await sendFromApp(Number(b.contact_id), "media", b, uid) });
     if (act === "send_template") return J({ ok: true, message: await sendFromApp(Number(b.contact_id), "template", b, uid) });
@@ -324,13 +339,13 @@ Deno.serve(async (req) => {
       const cid = Number(b.contact_id);
       await admin.from("wa_contacts").update({ unread: 0 }).eq("id", cid);
       try { const { data: li } = await admin.from("wa_messages").select("wamid,created_at").eq("contact_id", cid).eq("direction", "in").order("id", { ascending: false }).limit(1); const w = li?.[0];
-        if (w?.wamid && Date.now() - new Date(w.created_at).getTime() < 30 * 864e5) { const c = await cfg(); await graph(`${c.phone}/messages`, c.token, { method: "POST", body: JSON.stringify({ messaging_product: "whatsapp", status: "read", message_id: w.wamid }) }); } } catch (_) { /* best effort */ }
+        if (w?.wamid && Date.now() - new Date(w.created_at).getTime() < 30 * 864e5) { const c = await cfg(true); await graph(`${c.phone}/messages`, c.token, { method: "POST", body: JSON.stringify({ messaging_product: "whatsapp", status: "read", message_id: w.wamid }) }); } } catch (_) { /* best effort */ }
       return J({ ok: true });
     }
     if (act === "sync_templates") return J({ ok: true, count: await syncTemplates() });
     if (act === "create_template") { needMgr(); return J({ ok: true, template: await createTemplate(b) }); }
     if (act === "seed_templates") { needMgr(); const out: any[] = []; for (const t of STARTER) { try { await createTemplate({ ...t, language: "en" }); out.push({ name: t.name, ok: true }); } catch (e) { out.push({ name: t.name, error: String((e as Error).message) }); } } return J({ ok: true, results: out }); }
-    if (act === "delete_template") { needMgr(); const c = await cfg(); await graph(`${c.waba}/message_templates?name=${encodeURIComponent(String(b.name || ""))}`, c.token, { method: "DELETE" }); await admin.from("wa_templates").delete().eq("name", String(b.name || "")); return J({ ok: true }); }
+    if (act === "delete_template") { needMgr(); const c = await cfg(true); await graph(`${c.waba}/message_templates?name=${encodeURIComponent(String(b.name || ""))}`, c.token, { method: "DELETE" }); await admin.from("wa_templates").delete().eq("name", String(b.name || "")); return J({ ok: true }); }
     if (act === "meta_upload") { needMgr(); return J({ ok: true, handle: await metaUpload(String(b.path || "")) }); }
     if (act === "ai_template") { return J({ ok: true, draft: await aiTemplate(String(b.description || ""), String(b.category || "")) }); }
     if (act === "ai_faq") { needMgr(); return J({ ok: true, count: await aiFaq() }); }
@@ -361,9 +376,9 @@ Deno.serve(async (req) => {
         for (const c of cs || []) { const tags = b.op === "remove_tag" ? (c.tags || []).filter((t: string) => t !== tag) : [...new Set([...(c.tags || []), tag])]; await admin.from("wa_contacts").update({ tags }).eq("id", c.id); n++; } }
       return J({ ok: true, n });
     }
-    if (act === "profile_get") { const c = await cfg(); const d = await graph(`${c.phone}/whatsapp_business_profile?fields=about,address,description,email,profile_picture_url,websites,vertical`, c.token); return J({ ok: true, profile: d.data?.[0] || {} }); }
+    if (act === "profile_get") { const c = await cfg(true); const d = await graph(`${c.phone}/whatsapp_business_profile?fields=about,address,description,email,profile_picture_url,websites,vertical`, c.token); return J({ ok: true, profile: d.data?.[0] || {} }); }
     if (act === "profile_set") {
-      needMgr(); const c = await cfg(); const p: any = { messaging_product: "whatsapp" };
+      needMgr(); const c = await cfg(true); const p: any = { messaging_product: "whatsapp" };
       for (const k of ["about", "address", "description", "email", "vertical"]) if (b[k] != null) p[k] = String(b[k]);
       if (b.websites) p.websites = (b.websites as string[]).filter(Boolean).slice(0, 2);
       if (b.photo_path) p.profile_picture_handle = await metaUpload(String(b.photo_path));
