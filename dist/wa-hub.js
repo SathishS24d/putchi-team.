@@ -645,10 +645,11 @@ async function saveOrders(list) {
 async function recompute(ids) {
   for (let i = 0; i < ids.length; i += 300) await admin.rpc("wa_recompute", { cids: ids.slice(i, i + 300) });
 }
-async function syncAll(step, cursor, chain, selfCall2) {
+async function syncAll(step, cursor, chain, selfCall2, run = null) {
   const { shop: s, token } = await shop();
   const deadline = Date.now() + 4e4;
   const st = JSON.parse(await setting("wa_sync_status", "{}") || "{}");
+  if (run && st.run && st.run !== run) return;
   if (step === "orders") {
     let custOk = await setting("wa_import_min") !== "1";
     do {
@@ -669,6 +670,7 @@ async function syncAll(step, cursor, chain, selfCall2) {
       st.state = "running";
       st.step = "orders";
       st.at = now();
+      st.cursor = d.orders.pageInfo.hasNextPage ? d.orders.pageInfo.endCursor : null;
       await put("wa_sync_status", JSON.stringify(st));
       cursor = d.orders.pageInfo.hasNextPage ? d.orders.pageInfo.endCursor : null;
     } while (cursor && Date.now() < deadline);
@@ -3005,17 +3007,22 @@ Deno.serve(async (req) => {
         } catch (_) {
         }
       };
+      const cur0 = JSON.parse(await setting("wa_sync_status", "{}") || "{}");
       if (b.resume) {
-        const cur = JSON.parse(await setting("wa_sync_status", "{}") || "{}");
-        b.step = cur.step === "orders" ? "orders" : "customers";
-        b.cursor = cur.cursor || null;
+        b.step = cur0.step === "orders" ? "orders" : "customers";
+        b.cursor = cur0.cursor || null;
         b.chain = 1;
+        b.run = cur0.run || null;
       }
       if (!b.step) {
-        await put("wa_sync_status", JSON.stringify({ state: "running", step: "orders", orders: 0, customers: 0, at: now() }));
+        if (cur0.state === "running" && Date.now() - new Date(cur0.at || 0).getTime() < 5 * 6e4 && !b.force) return J({ ok: true, already: true, status: cur0 });
+        b.run = crypto.randomUUID();
+        await put("wa_sync_status", JSON.stringify({ state: "running", step: "orders", orders: 0, customers: 0, at: now(), run: b.run }));
         await admin.from("app_settings").delete().eq("key", "wa_import_min");
       }
-      bg(syncAll(String(b.step || "orders"), b.cursor || null, Number(b.chain) || 0, self).catch(async (e) => {
+      const run = b.run || null;
+      const selfR = (body) => self({ ...body, run });
+      bg(syncAll(String(b.step || "orders"), b.cursor || null, Number(b.chain) || 0, selfR, run).catch(async (e) => {
         await put("wa_sync_status", JSON.stringify({ state: "error", error: String(e.message).slice(0, 300), at: now() }));
       }));
       return J({ ok: true, background: true });

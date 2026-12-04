@@ -82,10 +82,11 @@ export async function saveOrders(list: { row: any; lines: any[]; customer: any }
 export async function recompute(ids: number[]) { for (let i = 0; i < ids.length; i += 300) await admin.rpc("wa_recompute", { cids: ids.slice(i, i + 300) }); }
 
 // ---------- full backfill (chained) ----------
-export async function syncAll(step: string, cursor: string | null, chain: number, selfCall: (b: any) => Promise<void>) {
+export async function syncAll(step: string, cursor: string | null, chain: number, selfCall: (b: any) => Promise<void>, run: string | null = null) {
   const { shop: s, token } = await shop();
   const deadline = Date.now() + 40000; // short slices: background work dies when the worker is recycled
   const st: any = JSON.parse((await setting("wa_sync_status", "{}")) || "{}");
+  if (run && st.run && st.run !== run) return; // a newer sync replaced this one — stop this chain
   if (step === "orders") {
     let custOk = (await setting("wa_import_min")) !== "1";
     do {
@@ -94,7 +95,7 @@ export async function syncAll(step: string, cursor: string | null, chain: number
       catch (e) { if (custOk && /access|customer|email|phone|denied/i.test(String((e as Error).message))) { custOk = false; await put("wa_import_min", "1"); d = await gql(s, token, Q_ORDERS(false), { c: cursor, q: null }); } else throw e; }
       const list = d.orders.nodes.filter((o: any) => !o.test).map(fromGql);
       const touched = await saveOrders(list); await recompute(touched);
-      st.orders = (st.orders || 0) + list.length; st.state = "running"; st.step = "orders"; st.at = now(); await put("wa_sync_status", JSON.stringify(st));
+      st.orders = (st.orders || 0) + list.length; st.state = "running"; st.step = "orders"; st.at = now(); st.cursor = d.orders.pageInfo.hasNextPage ? d.orders.pageInfo.endCursor : null; await put("wa_sync_status", JSON.stringify(st));
       cursor = d.orders.pageInfo.hasNextPage ? d.orders.pageInfo.endCursor : null;
     } while (cursor && Date.now() < deadline);
     if (cursor && chain < 300) { await selfCall({ action: "shop_sync", step: "orders", cursor, chain: chain + 1 }); return; }

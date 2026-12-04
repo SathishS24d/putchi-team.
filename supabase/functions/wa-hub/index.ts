@@ -361,9 +361,16 @@ Deno.serve(async (req) => {
     if (act === "shop_sync") {
       needMgr();
       const self = async (body: any) => { const k = await secret("cron_key"); try { await fetch(HUB, { method: "POST", headers: { "Content-Type": "application/json", "x-cron-key": k || "" }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) }); } catch (_) { /* fire and forget */ } };
-      if (b.resume) { const cur = JSON.parse((await setting("wa_sync_status", "{}")) || "{}"); b.step = cur.step === "orders" ? "orders" : "customers"; b.cursor = cur.cursor || null; b.chain = 1; }
-      if (!b.step) { await put("wa_sync_status", JSON.stringify({ state: "running", step: "orders", orders: 0, customers: 0, at: now() })); await admin.from("app_settings").delete().eq("key", "wa_import_min"); }
-      bg(syncAll(String(b.step || "orders"), b.cursor || null, Number(b.chain) || 0, self).catch(async (e: Error) => { await put("wa_sync_status", JSON.stringify({ state: "error", error: String(e.message).slice(0, 300), at: now() })); }));
+      const cur0 = JSON.parse((await setting("wa_sync_status", "{}")) || "{}");
+      if (b.resume) { b.step = cur0.step === "orders" ? "orders" : "customers"; b.cursor = cur0.cursor || null; b.chain = 1; b.run = cur0.run || null; }
+      if (!b.step) {
+        if (cur0.state === "running" && Date.now() - new Date(cur0.at || 0).getTime() < 5 * 60000 && !b.force) return J({ ok: true, already: true, status: cur0 });
+        b.run = crypto.randomUUID();
+        await put("wa_sync_status", JSON.stringify({ state: "running", step: "orders", orders: 0, customers: 0, at: now(), run: b.run })); await admin.from("app_settings").delete().eq("key", "wa_import_min");
+      }
+      const run = b.run || null;
+      const selfR = (body: any) => self({ ...body, run });
+      bg(syncAll(String(b.step || "orders"), b.cursor || null, Number(b.chain) || 0, selfR, run).catch(async (e: Error) => { await put("wa_sync_status", JSON.stringify({ state: "error", error: String(e.message).slice(0, 300), at: now() })); }));
       return J({ ok: true, background: true });
     }
     if (act === "shop_webhooks") { needMgr(); return J({ ok: true, results: await registerWebhooks() }); }
