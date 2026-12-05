@@ -761,6 +761,7 @@ async function runJob(j: any) {
     if (!r || !r.ok) throw new Error("HTTP " + (r?.status || "error"));
     return "ok";
   }
+  if (j.kind === "pos_ebill") { const pos = await import("./pos.ts"); return await pos.sendPosBill(p); }
   if (j.kind === "cod_prepaid") { const com = await import("./commerce.ts"); return await com.codPrepaidSend(p); }
   return "unknown";
 }
