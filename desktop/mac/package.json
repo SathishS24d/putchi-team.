@@ -1,0 +1,8 @@
+{
+  "name": "putchi-team",
+  "productName": "Putchi Team",
+  "version": "13.5.0",
+  "description": "Putchi Team desktop app",
+  "main": "main.js",
+  "author": "The Putchi"
+}
