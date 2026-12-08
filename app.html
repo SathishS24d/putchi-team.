@@ -860,7 +860,7 @@ body.desk .chat.wa-chat.wa-chat{right:0!important;width:auto!important;max-width
 .seg.mini{padding:2px;border-radius:10px}.seg.mini button{padding:4px 10px;font-size:11.5px;text-transform:none;letter-spacing:0}
 
 /* ===================== DESKTOP (≥1024px) ===================== */
-body.desk{--side:252px;--pw:min(540px,calc(100vw - var(--side) - 80px));background:#EEF2F0}
+body.desk{--side:272px;--pw:min(540px,calc(100vw - var(--side) - 80px));background:#EEF2F0}
 body.desk ::-webkit-scrollbar{width:10px;height:10px}body.desk ::-webkit-scrollbar-thumb{background:#C9CFCC;border-radius:10px;border:2px solid transparent;background-clip:padding-box}body.desk ::-webkit-scrollbar-track{background:transparent}
 .desk button,.desk .row,.desk a{cursor:pointer}
 .desk .side{position:fixed;left:0;top:0;bottom:0;width:var(--side);z-index:26;background:#fff;border-right:1px solid #E3E8E6;display:flex;flex-direction:column;padding:18px 12px 12px}
@@ -1137,22 +1137,22 @@ h1{font-weight:800}
 /* cards */
 .card,.cc-card,.cr-card,.wa-st-card{border-radius:14px}
 /* sidebar: ink with lime active item */
-:is(html .desk,html) .side{background:#0B0B0B!important;color:#FAFAF5!important;box-shadow:none!important}
-:is(html .desk,html) .side .sgrp{color:#8E8E84!important;letter-spacing:.9px}
-:is(html .desk,html) .side .sitem{color:#E9E9E1!important;font-weight:600}
-:is(html .desk,html) .side .sitem:hover{background:#1E1E1B!important}
-:is(html .desk,html) .side .sitem.on{background:var(--lime)!important;color:var(--pk)!important}
+:is(html .desk,html) .side{background:var(--sb-bg,#0B0B0B)!important;color:var(--sb-fg,#FAFAF5)!important;box-shadow:none!important}
+:is(html .desk,html) .side .sgrp{color:var(--sb-mut,#8E8E84)!important;letter-spacing:.9px}
+:is(html .desk,html) .side .sitem{color:var(--sb-fg,#E9E9E1)!important;font-weight:600;white-space:nowrap}:is(html .desk,html) .side .sitem svg{stroke:currentColor!important}
+:is(html .desk,html) .side .sitem:hover{background:var(--sb-hov,#1E1E1B)!important}
+:is(html .desk,html) .side .sitem.on{background:var(--sb-on,#C6FF3D)!important;color:var(--sb-onfg,#0B0B0B)!important}
 :is(html .desk,html) .side .sitem.on::before{display:none}
-:is(html .desk,html) .side .sitem.on svg{stroke:var(--pk)!important}
-:is(html .desk,html) .side .sme{border-color:#2E2E29!important;color:#FAFAF5}
-:is(html .desk,html) .side .sme:hover{background:#1E1E1B!important}
-:is(html .desk,html) .side .sme .nm span{color:#B4B4AA!important}
+:is(html .desk,html) .side .sitem.on svg{stroke:var(--sb-onfg,#0B0B0B)!important}
+:is(html .desk,html) .side .sme{border-color:var(--sb-hov,#2E2E29)!important;color:var(--sb-fg,#FAFAF5)}
+:is(html .desk,html) .side .sme:hover{background:var(--sb-hov,#1E1E1B)!important}
+:is(html .desk,html) .side .sme .nm span{color:var(--sb-mut,#B4B4AA)!important}:is(html .desk,html) .side .sme .nm b{color:var(--sb-fg,#FAFAF5)!important}
 :is(html .desk,html) .side .sbrand img{filter:none!important}
 /* PinIn brand mark */
 .pin-brand{display:flex;align-items:center;gap:9px;line-height:1}
 .pin-brand svg{width:34px;height:34px;flex:none}
 .pin-brand span{font-family:var(--font-display);font-weight:800;font-size:24px;letter-spacing:-.03em;text-transform:lowercase}
-:is(html .desk,html) .side .pin-brand span{color:#FAFAF5}
+:is(html .desk,html) .side .pin-brand span{color:var(--sb-fg,#FAFAF5)}
 .top .pin-brand polyline,.top .pin-brand circle,.login .pin-brand polyline,.login .pin-brand circle{stroke:#0B0B0B}.top .pin-brand span{color:#0B0B0B;font-size:20px}.top .pin-brand svg{width:28px;height:28px}
 .login .lg .pin-brand{justify-content:center}.login .lg .pin-brand svg{width:56px;height:56px}.login .lg .pin-brand span{font-size:44px;color:var(--pk)}
 .login .tag{font-family:var(--font-sans)}
@@ -1189,7 +1189,7 @@ const SB_URL='https://tnnfzwzwpunjpjqtxpbf.supabase.co';
 const SB_KEY='sb_publishable__XmbW0yR9lx_pmrpoKg8tw_A1JG_iqF';
 const SB_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRubmZ6d3p3cHVuanBqcXR4cGJmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUxNjI2NTksImV4cCI6MjExMDczODY1OX0.BBrKxv7wBJoQwycNQL4nPF0H-_QNyIDkiYWgQMKzhXo';
 const LOGO_URL=SB_URL+'/storage/v1/object/public/web/logo.png';
-const APP_VERSION='13.6';
+const APP_VERSION='13.7';
 const ICON_B64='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';
 const sb=(typeof supabase!=='undefined')&&supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'ptc-team-auth'}});
 const CATS=[['Porter','🚚'],['Tea & Snacks','☕'],['Stationery','✏️'],['Courier','📦'],['Travel','🛺'],['Cleaning','🧹'],['Repairs','🔧'],['Printing','🖨️'],['Groceries','🛒'],['Other','🧾']];
@@ -1260,28 +1260,50 @@ async function openMsgInfo(m){
     $('#miB',sh).innerHTML='<div class="card" style="white-space:pre-wrap;font-size:14px;max-height:140px;overflow:auto">'+esc(m.body||(m.file_name?'📎 '+m.file_name:m.msg_type==='voice'?'🎤 Voice message':''))+'<div class="note" style="margin:6px 0 0">Sent '+fmt(m.created_at)+'</div></div>'+
       '<h3 class="sec"><span class="tk seen" style="vertical-align:-1px">'+TK2+'</span> Read by · '+seen.length+'</h3><div class="list">'+(seen.length?seen.map(function(r){return '<div class="row">'+avatarHTML(r.user_id,36)+'<div class="mid"><div class="t">'+esc(pname(r.user_id))+'</div><div class="s">'+fmt(r.last_read_at)+'</div></div></div>'}).join(''):'<div class="empty" style="padding:14px">Nobody has seen it yet</div>')+'</div>'+
       (not.length?'<h3 class="sec"><span class="tk sent" style="vertical-align:-1px">'+TK1+'</span> Not seen yet · '+not.length+'</h3><div class="list">'+not.map(function(r){return '<div class="row">'+avatarHTML(r.user_id,36)+'<div class="mid"><div class="t">'+esc(pname(r.user_id))+'</div><div class="s">'+esc(roleOf(S.people[r.user_id]))+'</div></div></div>'}).join('')+'</div>':'')})}
+/* ---------- admin-chosen sidebar colours ---------- */
+function hexLum(h){h=String(h||'').replace('#','');if(h.length===3)h=h.split('').map(function(c){return c+c}).join('');if(!/^[0-9a-f]{6}$/i.test(h))return null;const c=[0,2,4].map(function(i){let v=parseInt(h.substr(i,2),16)/255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*c[0]+.7152*c[1]+.0722*c[2]}
+function applySideColors(){const st=document.documentElement.style,bg=setting('side_bg','#0B0B0B'),on=setting('side_on','#C6FF3D');const lb=hexLum(bg),lo=hexLum(on);if(lb==null||lo==null)return;const dark=lb<.35;
+  st.setProperty('--sb-bg',bg);st.setProperty('--sb-fg',dark?'#F2F2EC':'#0B0B0B');st.setProperty('--sb-mut',dark?'rgba(255,255,255,.55)':'rgba(11,11,11,.55)');st.setProperty('--sb-hov',dark?'rgba(255,255,255,.09)':'rgba(11,11,11,.07)');
+  st.setProperty('--sb-on',on);st.setProperty('--sb-onfg',lo<.35?'#FFFFFF':'#0B0B0B');
+  document.querySelectorAll('.side .pin-brand svg').forEach(function(sv){sv.outerHTML=dark?PIN_MARK_DARK:PIN_MARK})}
+const SIDE_PRESETS=[['#0B0B0B','#C6FF3D','PinIn ink'],['#FAFAF5','#C6FF3D','Paper'],['#1F3D2B','#C6FF3D','Forest'],['#1F2A44','#F5A400','Navy'],['#3F2A56','#F1FFD0','Plum'],['#FFFFFF','#0B0B0B','White']];
+function openSideColors(){let bg=setting('side_bg','#0B0B0B'),on=setting('side_on','#C6FF3D');
+  openSheet('<div class="hd"><h2>Sidebar colours</h2><button class="iconbtn" data-close>'+IC.close+'</button></div><div class="bd"><p class="note" style="margin-top:0">Changes the left menu for everyone on desktop.</p><div id="scPrev"></div>'+
+    '<label class="f">Ready-made</label><div class="chips" id="scPre">'+SIDE_PRESETS.map(function(p,i){return '<button data-sp="'+i+'"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:'+p[0]+';border:2px solid '+p[1]+';margin-right:6px;vertical-align:-2px"></span>'+p[2]+'</button>'}).join('')+'</div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px"><div><label class="f">Sidebar colour</label><input type="color" id="scBg" value="'+esc(bg)+'" style="width:100%;height:44px;border:2px solid #0B0B0B;border-radius:12px;padding:2px;background:#fff"></div><div><label class="f">Active button colour</label><input type="color" id="scOn" value="'+esc(on)+'" style="width:100%;height:44px;border:2px solid #0B0B0B;border-radius:12px;padding:2px;background:#fff"></div></div>'+
+    '</div><div class="ft"><button class="btn ghost" id="scReset">Reset</button><button class="btn" id="scGo">Save colours</button></div>',function(sh,o){
+    const prev=function(){const lb=hexLum(bg),lo=hexLum(on),fg=lb<.35?'#F2F2EC':'#0B0B0B',ofg=lo<.35?'#fff':'#0B0B0B';
+      $('#scPrev',sh).innerHTML='<div style="background:'+bg+';border-radius:14px;padding:12px;border:2px solid #0B0B0B"><div style="background:'+on+';color:'+ofg+';border-radius:10px;padding:9px 12px;font-weight:700;margin-bottom:4px">🏠 Home</div><div style="color:'+fg+';padding:9px 12px;font-weight:600">💬 Chat</div><div style="color:'+fg+';padding:9px 12px;font-weight:600">🎧 Customer Support</div></div>'};prev();
+    $('#scBg',sh).oninput=function(){bg=this.value;prev()};$('#scOn',sh).oninput=function(){on=this.value;prev()};
+    $$('[data-sp]',sh).forEach(function(b){b.onclick=function(){const p=SIDE_PRESETS[+b.dataset.sp];bg=p[0];on=p[1];$('#scBg',sh).value=bg;$('#scOn',sh).value=on;prev()}});
+    $('#scReset',sh).onclick=function(){bg='#0B0B0B';on='#C6FF3D';$('#scBg',sh).value=bg;$('#scOn',sh).value=on;prev()};
+    $('#scGo',sh).onclick=async function(){this.disabled=true;try{await q(sb.from('app_settings').upsert([{key:'side_bg',value:bg},{key:'side_on',value:on}]));S.settings.side_bg=bg;S.settings.side_on=on;applySideColors();o.close();toast('Sidebar colours saved')}catch(e){toast(errMsg(e));this.disabled=false}}})}
 /* ---------- app icon maker ---------- */
-function openAppIcon(){let src=S.logo||'',bg='#FFFFFF',pad=14;
+function pinSvgURL(dark){return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent((dark?PIN_MARK_DARK:PIN_MARK).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="450" height="420" '))}
+function pinIconCanvas(bg,pad){return new Promise(function(res,rej){const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');x.fillStyle=bg;x.fillRect(0,0,512,512);const i=new Image();i.onload=function(){const p=512*pad/100,w=512-2*p,r=Math.min(w/i.width,w/i.height);x.drawImage(i,(512-i.width*r)/2,(512-i.height*r)/2,i.width*r,i.height*r);res(c)};i.onerror=rej;i.src=pinSvgURL((hexLum(bg)||0)<.35)})}
+async function saveIconCanvas(cv,extra){const blob=function(size){const t=document.createElement('canvas');t.width=t.height=size;t.getContext('2d').drawImage(cv,0,0,size,size);return new Promise(function(res){t.toBlob(res,'image/png')})};
+  const b512=await blob(512),b180=await blob(180);let r=await sb.storage.from('web').upload('app-icon.png',b512,{upsert:true,contentType:'image/png',cacheControl:'60'});if(r.error)throw r.error;
+  r=await sb.storage.from('web').upload('icon-180.png',b180,{upsert:true,contentType:'image/png',cacheControl:'60'});if(r.error)throw r.error;
+  await q(sb.from('app_settings').upsert([{key:'app_icon_v',value:String(Date.now())}].concat(extra||[])));await loadSettings();setIconLinks();
+  if(window.DesktopApp&&DesktopApp.setIcon)DesktopApp.setIcon(SB_URL+'/storage/v1/object/public/web/app-icon.png?v='+Date.now())}
+function setIconLinks(){try{const u=SB_URL+'/storage/v1/object/public/web/icon-180.png?v='+encodeURIComponent(setting('app_icon_v','1'));['icon','apple-touch-icon'].forEach(function(rel){let l=document.querySelector('link[rel="'+rel+'"]');if(!l){l=document.createElement('link');l.rel=rel;document.head.appendChild(l)}l.href=u})}catch(e){}}
+async function autoPinIcon(){if(!isMgr()||setting('app_icon_brand','')==='pinin')return;try{const cv=await pinIconCanvas('#0B0B0B',16);await saveIconCanvas(cv,[{key:'app_icon_brand',value:'pinin'}])}catch(e){console.warn('pin icon',e)}}
+function openAppIcon(){let src=pinSvgURL(true),bg='#0B0B0B',pad=16,usePin=true;
   openSheet('<div class="hd"><h2>App icon</h2><button class="iconbtn" data-close>'+IC.close+'</button></div><div class="bd"><div style="display:flex;justify-content:center;gap:18px;align-items:flex-end;padding:8px 0 14px"><canvas id="aiC" width="512" height="512" style="width:128px;height:128px;border-radius:28px;box-shadow:0 4px 16px rgba(0,0,0,.18)"></canvas><canvas id="aiS" width="512" height="512" style="width:58px;height:58px;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.18)"></canvas></div>'+
-    '<label class="f">Background</label><div class="chips" id="aiBg">'+[['#FFFFFF','White'],['#0F6E62','Putchi green'],['#F6EFE4','Cream'],['#111111','Black']].map(function(x,i){return '<button data-bg="'+x[0]+'" class="'+(i===0?'on':'')+'"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:'+x[0]+';border:1px solid #ccc;margin-right:6px;vertical-align:-1px"></span>'+x[1]+'</button>'}).join('')+'</div>'+
+    '<label class="f">Background</label><div class="chips" id="aiBg">'+[['#0B0B0B','Ink'],['#C6FF3D','Lime'],['#FAFAF5','Paper'],['#FFFFFF','White']].map(function(x,i){return '<button data-bg="'+x[0]+'" class="'+(i===0?'on':'')+'"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:'+x[0]+';border:1px solid #ccc;margin-right:6px;vertical-align:-1px"></span>'+x[1]+'</button>'}).join('')+'</div>'+
     '<label class="f">Logo size</label><input type="range" id="aiPad" min="4" max="30" value="'+pad+'" style="width:100%;direction:rtl">'+
-    '<button class="btn ghost sm" id="aiPick" style="width:100%;margin-top:10px">'+(src?'Use a different image':'Choose image')+'</button><p class="note">Starts with your company logo. A square image works best for the icon.</p></div><div class="ft"><button class="btn" id="aiGo">Save app icon</button></div>',function(sh,o){
+    '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" id="aiPin" style="flex:1">PinIn mark</button>'+(S.logo?'<button class="btn ghost sm" id="aiLogo" style="flex:1">Company logo</button>':'')+'<button class="btn ghost sm" id="aiPick" style="flex:1">Other image</button></div><p class="note">Starts with the PinIn mark. A square image works best for the icon.</p></div><div class="ft"><button class="btn" id="aiGo">Save app icon</button></div>',function(sh,o){
     const cv=$('#aiC',sh),sm=$('#aiS',sh);let img=null;
     const draw=function(){[cv,sm].forEach(function(c){const x=c.getContext('2d');x.clearRect(0,0,512,512);x.fillStyle=bg;x.fillRect(0,0,512,512);if(img){const p=512*pad/100,w=512-2*p,r=Math.min(w/img.width,w/img.height);const iw=img.width*r,ih=img.height*r;x.drawImage(img,(512-iw)/2,(512-ih)/2,iw,ih)}})};
     const load=function(u){if(!u){draw();return}const i=new Image();i.onload=function(){img=i;draw()};i.src=u};load(src);
-    $$('[data-bg]',sh).forEach(function(b){b.onclick=function(){bg=b.dataset.bg;$$('[data-bg]',sh).forEach(function(x){x.classList.toggle('on',x===b)});draw()}});
+    $('#aiPin',sh).onclick=function(){usePin=true;load(pinSvgURL((hexLum(bg)||0)<.35))};if($('#aiLogo',sh))$('#aiLogo',sh).onclick=function(){usePin=false;load(S.logo)};
+    $$('[data-bg]',sh).forEach(function(b){b.onclick=function(){bg=b.dataset.bg;if(usePin)load(pinSvgURL((hexLum(bg)||0)<.35));$$('[data-bg]',sh).forEach(function(x){x.classList.toggle('on',x===b)});draw()}});
     $('#aiPad',sh).oninput=function(){pad=Number(this.value);draw()};
-    $('#aiPick',sh).onclick=async function(){const b64=await pickImage('gallery','logo');if(b64){src='data:image/png;base64,'+b64;load(src)}};
+    $('#aiPick',sh).onclick=async function(){const b64=await pickImage('gallery','logo');if(b64){usePin=false;src='data:image/png;base64,'+b64;load(src)}};
     $('#aiGo',sh).onclick=async function(){if(!img){toast('Choose an image first');return}this.disabled=true;
-      try{const blob=function(c,size){const t=document.createElement('canvas');t.width=t.height=size;t.getContext('2d').drawImage(c,0,0,size,size);return new Promise(function(res){t.toBlob(res,'image/png')})};
-        const b512=await blob(cv,512),b180=await blob(cv,180);
-        let r=await sb.storage.from('web').upload('app-icon.png',b512,{upsert:true,contentType:'image/png',cacheControl:'60'});if(r.error)throw r.error;
-        r=await sb.storage.from('web').upload('icon-180.png',b180,{upsert:true,contentType:'image/png',cacheControl:'60'});if(r.error)throw r.error;
-        await q(sb.from('app_settings').upsert([{key:'app_icon_v',value:String(Date.now())}]));await loadSettings();
-        if(window.DesktopApp&&DesktopApp.setIcon)DesktopApp.setIcon(SB_URL+'/storage/v1/object/public/web/app-icon.png?v='+Date.now());
-        o.close();toast('App icon saved')}catch(e){toast(errMsg(e));this.disabled=false}}})}
+      try{await saveIconCanvas(cv,[{key:'app_icon_brand',value:usePin?'pinin':'custom'}]);o.close();toast('App icon saved')}catch(e){toast(errMsg(e));this.disabled=false}}})}
 function autoMsgHTML(m){const lines=String(m.body||'').split('\n');let link='';
-  if(m.msg_type==='eod'){return '<div class="amsg eod">'+lines.map(function(l){const t=l.trim();if(!t)return '<div style="height:6px"></div>';if(/^(✅|❓|🗓️|🤝|Date:)/.test(t))return '<div class="eh">'+esc(t)+'</div>';const n=t.match(/^(\d+)\.\s+(.*)$/);if(n)return '<div class="eli"><span>'+n[1]+'.</span><span>'+esc(n[2])+'</span></div>';return '<div class="el">'+esc(t)+'</div>'}).join('')+'</div>'}
+  if(m.msg_type==='eod'){return '<div class="amsg eod">'+lines.map(function(l){const t=l.trim();if(!t)return '<div style="height:6px"></div>';if(/^(✅|❓|🗓️|🤝|📋|📞|👥|📊|🚶|Date:)/.test(t))return '<div class="eh">'+esc(t)+'</div>';const n=t.match(/^(\d+)\.\s+(.*)$/);if(n)return '<div class="eli"><span>'+n[1]+'.</span><span>'+esc(n[2])+'</span></div>';return '<div class="el">'+esc(t)+'</div>'}).join('')+'</div>'}
   const body=lines.filter(function(l){if(/^🔗 /.test(l)){link=l.slice(2).trim();return false}return true});
   const img=m.file_path?'<img data-path="'+esc(m.file_path)+'" alt="" style="margin-top:8px;border-radius:10px;max-width:100%">':'';
   return '<div class="amsg '+m.msg_type+'"><div class="ah">'+esc(body[0]||'')+'</div>'+body.slice(1).map(function(l){return '<div class="el">'+esc(l)+'</div>'}).join('')+img+(link?'<a class="btn sm ghost" href="'+esc(link)+'" data-ext="1" style="margin-top:8px;display:block;text-align:center;text-decoration:none">🧾 View e-bill</a>':'')+'</div>'}
@@ -1315,6 +1337,16 @@ function todoAreaSec(area){const i=TODO_SECTIONS.findIndex(function(x){return x[
 /* ---------- EOD report ---------- */
 function eodLines(a){return (a||[]).join('\n')}
 function splitLines(t){return String(t||'').split('\n').map(function(x){return x.replace(/^[\s•\-\*\d.)]+/,'').trim()}).filter(Boolean)}
+const EOD_SEC=function(k){return function(ex){return ex&&ex.sections&&ex.sections[k]?eodLines(ex.sections[k]):''}};
+const EOD_F=[['eoA','✅ Accomplished today',5,'Follow up with PMS fabric&#10;Completed unit economics',function(ex,sg,acc){return eodLines(acc)}],
+  ['eoT','📋 To-do list for today',4,'Tasks planned for today',EOD_SEC('today')],
+  ['eoP','🗓️ To-do list for tomorrow',4,'Follow up with dhanvi',function(ex,sg,acc,pl){return ex?eodLines(pl):''}],
+  ['eoF','📞 Follow-ups & calls',3,'Call Ramesh about stock&#10;Email invoice to Kavya',EOD_SEC('followups')],
+  ['eoM','👥 Meetings',2,'Vendor meeting 4 pm',EOD_SEC('meetings')],
+  ['eoRp','📊 Reports',2,'Weekly sales report sent',EOD_SEC('reports')],
+  ['eoV','🚶 Visits',2,'T.Nagar store visit',EOD_SEC('visits')],
+  ['eoR','❓ Roadblocks',2,'None',function(ex,sg,acc,pl,rd){return rd}],
+  ['eoS','🤝 Support needed',2,'None',function(ex){return ex&&ex.support||''}]];
 async function openEOD(day){day=day||today();
   openSheet('<div class="hd"><h2>📝 EOD report</h2><button class="iconbtn" data-close>'+IC.close+'</button></div><div class="bd" id="eoB"><div class="spinner"></div></div><div class="ft"><button class="btn" id="eoGo" disabled>Send to #eod-reports</button></div>',async function(sh,o){
     let ex=null,sg=null;try{const r=await Promise.all([q(sb.from('eod_reports').select('*').eq('user_id',S.me.id).eq('day',day).maybeSingle()),q(sb.rpc('eod_suggest',{p_uid:S.me.id,p_day:day}))]);ex=r[0];sg=r[1]}catch(e){$('#eoB',sh).innerHTML='<div class="empty">'+esc(errMsg(e))+'</div>';return}
@@ -1322,15 +1354,14 @@ async function openEOD(day){day=day||today();
     $('#eoB',sh).innerHTML='<div class="seg" style="margin-bottom:10px">'+[0,1,2].map(function(i){const d=addDays(today(),-i);return '<button data-eod="'+d+'" class="'+(d===day?'on':'')+'">'+(i===0?'Today':i===1?'Yesterday':fdate(d))+'</button>'}).join('')+'</div>'+
       (ex?'<div class="banner ok" style="margin-bottom:10px">✓ Sent '+(ex.source==='auto'?'automatically from your tasks':'')+' · edit and send again to update</div>':(sg.accomplished.length?'<p class="note" style="margin-top:0">Filled from your tasks in Work. Edit anything, then send.</p>':'<p class="note" style="margin-top:0">No tasks marked today — write what you did. One item per line.</p>'))+
       '<div class="note" style="margin:0 0 4px">Date: <b>'+day.split('-').reverse().join('.')+'</b></div>'+
-      '<label class="f">✅ Accomplished today</label><textarea class="in" id="eoA" rows="5" placeholder="Follow up with PMS fabric&#10;Completed unit economics">'+esc(eodLines(acc))+'</textarea>'+
-      '<label class="f">❓ Roadblocks</label><textarea class="in" id="eoR" rows="2" placeholder="None">'+esc(rd)+'</textarea>'+
-      '<label class="f">🗓️ Plan for tomorrow</label><textarea class="in" id="eoP" rows="4" placeholder="Follow up with dhanvi">'+esc(eodLines(pl))+'</textarea>'+
-      '<label class="f">🤝 Support needed</label><textarea class="in" id="eoS" rows="2" placeholder="None">'+esc(ex&&ex.support||'')+'</textarea>';
-    // plan for tomorrow: default To-Do format with this person's open tasks under their sections
-    if(!ex||!(ex.plan||[]).length){const mine=(S.work||[]).filter(function(w){return w.assignee===S.me.id&&w.status!=='done'});const titles={};mine.forEach(function(w){titles[w.title]=todoAreaSec(w.area)});
-      const extra=(pl||[]).filter(function(t){return titles[t]==null}).map(function(t){return {title:t,sec:0}});
-      $('#eoP',sh).value=todoGroup(mine.map(function(w){return {title:w.title,sec:todoAreaSec(w.area)}}).concat(extra),function(x){return x.title},function(x){return x.sec});$('#eoP',sh).rows=10}
-    const F=['eoA','eoR','eoP','eoS'],DK='eodDraft:'+S.me.id+':'+day;const val=function(){const v={};F.forEach(function(k){v[k]=$('#'+k,sh).value});return v};
+      EOD_F.map(function(f){return '<label class="f">'+f[1]+'</label><textarea class="in" id="'+f[0]+'" rows="'+f[2]+'" placeholder="'+f[3]+'">'+esc(f[4](ex,sg,acc,pl,rd))+'</textarea>'}).join('');
+    // prefill sections from this person's open tasks when no report yet
+    if(!ex){const mine=(S.work||[]).filter(function(w){return w.assignee===S.me.id&&w.status!=='done'});const dEnd=new Date(day+'T23:59:59+05:30').getTime();
+      const by={eoT:[],eoP:[],eoF:[],eoM:[]};mine.forEach(function(w){const sec=todoAreaSec(w.area),due=w.due_at?new Date(w.due_at).getTime():0;
+        if(sec===3)by.eoF.push(w.title);else if(sec===4)by.eoM.push(w.title);else if(sec===2||due>dEnd)by.eoP.push(w.title);else by.eoT.push(w.title)});
+      (pl||[]).forEach(function(t){if(!mine.some(function(w){return w.title===t}))by.eoP.push(t)});
+      Object.keys(by).forEach(function(k){if(by[k].length)$('#'+k,sh).value=by[k].join('\n')})}
+    const F=EOD_F.map(function(f){return f[0]}),DK='eodDraft:'+S.me.id+':'+day;const val=function(){const v={};F.forEach(function(k){v[k]=$('#'+k,sh).value});return v};
     let base=JSON.stringify(val());
     try{const d=JSON.parse(localStorage.getItem(DK)||'null');if(d&&JSON.stringify(d)!==base){F.forEach(function(k){if(d[k]!=null)$('#'+k,sh).value=d[k]});const n=document.createElement('div');n.className='banner info';n.style.marginBottom='10px';n.textContent='✏️ Your unsent changes were kept — press '+(ex?'Update report':'Send')+' to save them.';$('#eoB',sh).insertBefore(n,$('#eoB',sh).children[1]||null)}}catch(e){}
     const dirty=function(){return JSON.stringify(val())!==base};
@@ -1341,7 +1372,7 @@ async function openEOD(day){day=day||today();
     o.close=guard;$$('[data-close]',sh).forEach(function(x){x.onclick=guard});const sc=sh.previousElementSibling;if(sc&&sc.classList.contains('scrim'))sc.onclick=guard;
     $$('[data-eod]',sh).forEach(function(b){b.onclick=function(){const go2=function(){openEOD(b.dataset.eod)};if(dirty())return ask(go2);close0();go2()}});
     const go=$('#eoGo',sh);go.disabled=false;if(ex)go.textContent='Update report';
-    const send=async function(then){go.disabled=true;sending=true;try{await q(sb.rpc('submit_eod',{p_day:day,p_acc:splitLines($('#eoA',sh).value),p_road:$('#eoR',sh).value,p_plan:todoPlanLines($('#eoP',sh).value),p_support:$('#eoS',sh).value}));try{localStorage.removeItem(DK)}catch(e){}base=JSON.stringify(val());close0();toast(ex?'EOD report updated ✓':'EOD report sent ✓');S.eodMine=day;render(true);if(then)then()}catch(e){sending=false;toast(errMsg(e));go.disabled=false}};
+    const send=async function(then){go.disabled=true;sending=true;try{await q(sb.rpc('submit_eod',{p_day:day,p_acc:splitLines($('#eoA',sh).value),p_road:$('#eoR',sh).value,p_plan:splitLines($('#eoP',sh).value),p_support:$('#eoS',sh).value,p_sections:{today:splitLines($('#eoT',sh).value),followups:splitLines($('#eoF',sh).value),meetings:splitLines($('#eoM',sh).value),reports:splitLines($('#eoRp',sh).value),visits:splitLines($('#eoV',sh).value)}}));try{localStorage.removeItem(DK)}catch(e){}base=JSON.stringify(val());close0();toast(ex?'EOD report updated ✓':'EOD report sent ✓');S.eodMine=day;render(true);if(then)then()}catch(e){sending=false;toast(errMsg(e));go.disabled=false}};
     go.onclick=function(){send()}})}
 async function openEODTeam(day){day=day||today();
   openPage('page','<div class="top"><button class="iconbtn" data-back>'+IC.back+'</button><div class="brand"><div class="txt" style="font-size:18px">📝 EOD reports</div></div></div><main id="etB"><div class="spinner"></div></main>',async function(pg){
@@ -1356,7 +1387,7 @@ async function openEODTeam(day){day=day||today();
       $$('[data-ed]',pg).forEach(function(b){b.onclick=function(){const d=addDays(day,Number(b.dataset.ed));if(d>today())return;day=d;draw()}});
       $$('[data-ew]',pg).forEach(function(b){b.onclick=async function(){const on=!b.classList.contains('on');try{await q(sb.from('profiles').update({eod_required:on}).eq('id',b.dataset.ew));b.classList.toggle('on',on);if(S.people[b.dataset.ew])S.people[b.dataset.ew].eod_required=on}catch(e){toast(errMsg(e))}}});
     };draw()})}
-function eodTextJS(r){const L=function(a){return a&&a.length?a.map(function(x,i){return (i+1)+'. '+x}).join('\n'):'None'};return 'Date: '+r.day.split('-').reverse().join('.')+'\n\n✅ Accomplished Today:\n'+L(r.accomplished)+'\n\n❓ Roadblocks:\n'+(r.roadblocks||'None')+'\n\n🗓️ Plan for tomorrow:\n'+L(r.plan)+'\n\n🤝 Support Needed:\n'+(r.support||'None')}
+function eodTextJS(r){const L=function(a){return a&&a.length?a.map(function(x,i){return (i+1)+'. '+x}).join('\n'):'None'};const x=r.sections||{};return 'Date: '+r.day.split('-').reverse().join('.')+'\n\n✅ Accomplished Today:\n'+L(r.accomplished)+'\n\n📋 To-Do List for Today:\n'+L(x.today)+'\n\n🗓️ To-Do List for Tomorrow:\n'+L(r.plan)+'\n\n📞 Follow-ups & Calls:\n'+L(x.followups)+'\n\n👥 Meetings:\n'+L(x.meetings)+'\n\n📊 Reports:\n'+L(x.reports)+'\n\n🚶 Visits:\n'+L(x.visits)+'\n\n❓ Roadblocks:\n'+(r.roadblocks||'None')+'\n\n🤝 Support Needed:\n'+(r.support||'None')}
 function linkify(s){return esc(s).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" data-ext="1" style="color:var(--brand);word-break:break-all">$1</a>')}
 function money(n){n=Math.round((Number(n)||0)*100)/100;return '₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2})}
 function moneyK(n){n=Number(n)||0;if(Math.abs(n)>=100000)return '₹'+(n/100000).toFixed(n>=1e6?1:2).replace(/\.0+$/,'')+'L';if(Math.abs(n)>=1000)return '₹'+(n/1000).toFixed(1).replace(/\.0$/,'')+'k';return '₹'+Math.round(n)}
@@ -1398,7 +1429,7 @@ const IC={
  edit:'<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>'
 };
 const PIN_MARK='<svg viewBox="30 30 225 210" aria-hidden="true"><polyline points="58.5,157.5 108,216 157.5,130.5" fill="none" stroke="#0B0B0B" stroke-width="24.75" stroke-linecap="round" stroke-linejoin="round"/><circle cx="180" cy="90" r="45" fill="#C6FF3D" stroke="#0B0B0B" stroke-width="13.5"/></svg>',PIN_MARK_DARK='<svg viewBox="30 30 225 210" aria-hidden="true"><polyline points="58.5,157.5 108,216 157.5,130.5" fill="none" stroke="#FAFAF5" stroke-width="24.75" stroke-linecap="round" stroke-linejoin="round"/><circle cx="180" cy="90" r="45" fill="#C6FF3D" stroke="#FAFAF5" stroke-width="13.5"/></svg>';
-function brandHTML(){return '<div class="pin-brand">'+PIN_MARK_DARK+'<span>pinin</span></div>'}
+function brandHTML(){let d=true;try{const l=hexLum(setting('side_bg','#0B0B0B'));d=l==null||l<.35}catch(e){}return '<div class="pin-brand">'+(d?PIN_MARK_DARK:PIN_MARK)+'<span>pinin</span></div>'}
 
 /* ---------- native bridge (Android APK) / web fallbacks ---------- */
 let cbn=0;const cbs={};
@@ -1457,7 +1488,7 @@ async function loadChats(){S.chats=await q(sb.rpc('chat_overview'));S.loaded.cha
 async function loadExpenses(){S.expenses=await q(sb.from('expenses').select('*').order('txn_date',{ascending:false}).order('created_at',{ascending:false}).limit(2000));S.loaded.exp=true}
 async function loadInfs(){S.infs=await q(sb.from('influencers').select('*').order('created_at',{ascending:false}).limit(1000));S.loaded.inf=true}
 async function loadAds(){S.ads=await q(sb.from('ad_daily').select('*').gte('day',daysAgo(95)).order('day',{ascending:false}).limit(5000));S.loaded.ads=true}
-async function loadSettings(){const rows=await q(sb.from('app_settings').select('*'));S.settings={};rows.forEach(function(r){S.settings[r.key]=r.value});try{document.title=S.settings.app_name||'Putchi Team'}catch(e){}setTimeout(checkWebUpdate,300);try{S.metaOn=!!(await q(sb.rpc('meta_connected')))}catch(e){}}
+async function loadSettings(){const rows=await q(sb.from('app_settings').select('*'));S.settings={};rows.forEach(function(r){S.settings[r.key]=r.value});try{applySideColors()}catch(e){}try{document.title=S.settings.app_name||'Putchi Team'}catch(e){}setTimeout(checkWebUpdate,300);try{S.metaOn=!!(await q(sb.rpc('meta_connected')))}catch(e){}}
 async function refreshLogo(){
   try{const r=await fetch(LOGO_URL+'?v='+Date.now(),{cache:'no-store'});if(!r.ok){S.logo='';ls.set('logo','');return}
     const b=await r.blob();S.logo=await new Promise(function(res){const fr=new FileReader();fr.onload=function(){res(fr.result)};fr.readAsDataURL(b)});ls.set('logo',S.logo)}catch(e){}
@@ -1633,7 +1664,7 @@ async function boot(){
   applyLang();
   if(!S.fromSnap)await SNAP.load();
   render();
-  await loadAll();S.fromSnap=false;render();snapSoon();startRealtime();publishWeb();setupNativeNotify();checkPush().then(rerender);refreshLogo().then(function(){const b=$('.top .brand');if(b&&!stack.length)b.innerHTML=brandHTML()});
+  await loadAll();S.fromSnap=false;render();snapSoon();startRealtime();publishWeb();setIconLinks();autoPinIcon();setupNativeNotify();checkPush().then(rerender);refreshLogo().then(function(){const b=$('.top .brand');if(b&&!stack.length)b.innerHTML=brandHTML()});
 }
 
 
@@ -5355,7 +5386,7 @@ function openMore(){
      '<button class="row" id="mMeta"><div class="av cat">📈</div><div class="mid"><div class="t">Meta Ads connection</div><div class="s">'+(S.metaOn?'Connected':'Not connected')+'</div></div></button>'+
      '<button class="row" id="mTurn"><div class="av cat">📞</div><div class="mid"><div class="t">Call server (voice calls)</div><div class="s">'+(setting('turn_urls','')?'Custom server set':'Using free public server')+' · test calls</div></div></button></div>'+
      '<h3 class="sec">App icon & name</h3><div class="card"><div style="display:flex;gap:14px;align-items:center"><img id="sIcoPrev" src="'+esc(setting('app_icon_url','')||SB_URL+'/storage/v1/object/public/web/icon-180.png')+'?v='+esc(setting('app_icon_v','1'))+'" style="width:64px;height:64px;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.15);object-fit:cover" onerror="this.style.visibility=\'hidden\'"><div style="flex:1"><b>'+esc(setting('app_name','Putchi Team'))+'</b><div class="note" style="margin:2px 0 0">Icon on Mac, Windows and iPhone home screen</div></div></div>'+
-       '<div style="display:flex;gap:10px;margin-top:10px"><button class="btn sm" id="sIco">Change app icon</button><button class="btn ghost sm" id="sAppName">Rename app</button></div><p class="note">Mac & Windows update the next time the app opens. iPhone: remove and add the home-screen link again. Android picks it up in the next app update.</p></div>'+
+       '<div style="display:flex;gap:10px;margin-top:10px"><button class="btn sm" id="sIco">Change app icon</button><button class="btn ghost sm" id="sAppName">Rename app</button><button class="btn ghost sm" id="sSideC">🎨 Sidebar colours</button></div><p class="note">Mac & Windows update the next time the app opens. iPhone: remove and add the home-screen link again. Android picks it up in the next app update.</p></div>'+
      '<h3 class="sec">Company logo</h3><div class="card"><div class="logoprev">'+(S.logo?'<img src="'+S.logo+'">':'<span style="color:var(--muted);font-size:13px">No logo — app shows the name as text</span>')+'</div>'+
      '<div style="display:flex;gap:10px"><button class="btn sm" id="sLogo">'+(S.logo?'Change logo':'Upload logo')+'</button>'+(S.logo?'<button class="btn ghost sm" id="sLogoDel">Remove</button>':'')+'</div><p class="note">When a logo is set, every phone shows only the logo in place of the text title. Use a PNG with transparent background.</p></div>'+
      '<h3 class="sec">Reports</h3><div class="list"><button class="row" id="sExport"><div class="av cat">📤</div><div class="mid"><div class="t">Share expense report</div><div class="s">Employee dues + all entries (CSV)</div></div></button><button class="row" id="sInfExport"><div class="av cat">⭐</div><div class="mid"><div class="t">Share influencer report</div><div class="s">All requests with budgets (CSV)</div></div></button></div>':'')+
@@ -5373,7 +5404,7 @@ function openMore(){
     b('sInstall',function(){openSheet('<div class="hd"><h2>Install on iPhone</h2><button class="iconbtn" data-close>'+IC.close+'</button></div><div class="bd" style="line-height:1.7;font-size:14.5px">1. Open this page in <b>Safari</b><br>2. Tap the <b>Share</b> button (square with arrow)<br>3. Scroll and tap <b>Add to Home Screen</b><br>4. Tap <b>Add</b> — the Putchi Team icon appears on your home screen</div>')});
     b('sLogo',async function(){const img=await pickImage('gallery','logo');if(!img)return;toast('Uploading logo…');
       try{const r=await sb.storage.from('web').upload('logo.png',b64ToBlob(img,'image/png'),{upsert:true,contentType:'image/png',cacheControl:'60'});if(r.error)throw r.error;S.logo='data:image/png;base64,'+img;ls.set('logo',S.logo);o.close();render(true);toast('Logo updated for everyone')}catch(e){toast(errMsg(e))}});
-    b('sIco',function(){o.close();openAppIcon()});
+    b('sIco',function(){o.close();openAppIcon()});b('sSideC',function(){o.close();openSideColors()});
     b('sUpd',async function(){const bt=this;bt.disabled=true;bt.textContent='Checking…';try{await loadSettings()}catch(e){}await checkWebUpdate(true);bt.disabled=false;bt.textContent='Check for updates'});
     b('sAppName',function(){openSheet('<div class="hd"><h2>App name</h2><button class="iconbtn" data-close>'+IC.close+'</button></div><div class="bd"><label class="f">Name shown on the app</label><input class="in" id="anV" maxlength="24" value="'+esc(setting('app_name','Putchi Team'))+'"></div><div class="ft"><button class="btn" id="anGo">Save</button></div>',function(sh,o2){$('#anGo',sh).onclick=async function(){const v=$('#anV',sh).value.trim();if(!v){toast('Enter a name');return}try{await q(sb.from('app_settings').upsert({key:'app_name',value:v}));await loadSettings();document.title=v;o2.close();o.close();toast('App name saved')}catch(e){toast(errMsg(e))}}})});
     b('sLogoDel',function(){confirmBox('Remove logo?','The app will show the text title again.','Remove',async function(){try{const r=await sb.storage.from('web').remove(['logo.png']);if(r.error)throw r.error;S.logo='';ls.set('logo','');o.close();render(true);toast('Logo removed')}catch(e){toast(errMsg(e))}})});

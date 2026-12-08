@@ -5,7 +5,7 @@ Electron wrapper that opens https://sathishs24d.github.io/putchi-team./ (always 
 Build (any OS):
 
     npm i @electron/packager
-    mkdir app && cp main.js package.json app/
+    mkdir app && cp main.js preload.js package.json app/
     npx electron-packager app "Putchi Team" --platform=darwin --arch=arm64 --electron-version=33.2.1 \
       --icon=icon.icns --app-bundle-id=com.theputchi.team --extend-info=extra.plist --out=out
     (repeat with --arch=x64 for Intel Macs; zip with `zip -qry` to keep symlinks)

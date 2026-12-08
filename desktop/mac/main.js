@@ -1,4 +1,15 @@
-const { app, BrowserWindow, shell, session, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, shell, session, Menu, nativeImage, net, ipcMain } = require('electron');
+const ICON_URL = 'https://tnnfzwzwpunjpjqtxpbf.supabase.co/storage/v1/object/public/web/app-icon.png';
+// dock icon follows the icon the admin sets inside the app (Settings → App icon)
+async function syncDockIcon(url) {
+  try {
+    const r = await net.fetch((url || ICON_URL) + ((url || '').includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const img = nativeImage.createFromBuffer(Buffer.from(await r.arrayBuffer()));
+    if (!img.isEmpty() && app.dock) app.dock.setIcon(img);
+  } catch (e) { /* offline: keep the built-in icon */ }
+}
+ipcMain.on('set-icon', (e, url) => { if (typeof url === 'string' && url.startsWith('https://tnnfzwzwpunjpjqtxpbf.supabase.co/')) syncDockIcon(url); });
 const path = require('path');
 const URL = 'https://sathishs24d.github.io/putchi-team./';
 const INTERNAL = /^https:\/\/(sathishs24d\.github\.io\/putchi-team\.|[a-z0-9-]+\.supabase\.co)/i;
@@ -9,7 +20,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 380, minHeight: 600,
     title: 'Putchi Team', backgroundColor: '#F7F3EC',
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: true }
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: true, preload: path.join(__dirname, 'preload.js') }
   });
   win.loadURL(URL);
   // links to other sites (Instagram profiles, files, maps…) open in the normal browser
@@ -38,6 +49,7 @@ app.whenReady().then(() => {
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(t));
   createWindow();
+  syncDockIcon();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); else win.show(); });
 });
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
