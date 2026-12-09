@@ -17,7 +17,7 @@ const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 async function secret(k: string) { const { data } = await admin.from("app_secrets").select("value").eq("key", k).maybeSingle(); return data?.value as string | undefined; }
 async function setting(k: string, d = "") { const { data } = await admin.from("app_settings").select("value").eq("key", k).maybeSingle(); return (data?.value as string | undefined) ?? d; }
 async function jsetting(k: string, d: any) { try { return { ...d, ...JSON.parse(await setting(k, "{}")) }; } catch (_) { return d; } }
-const RULES0 = { min_margin_pct: 40, ads_min_spend: 1500, ads_pause_roas: 1.0, ads_scale_roas: 3.0, ads_scale_pct: 20, reorder_cover_days: 21, reorder_target_days: 45, dead_days: 60, dead_min_stock: 10, auto_publish: true };
+const RULES0 = { min_margin_pct: 40, ads_min_spend: 1500, ads_pause_roas: 1.0, ads_scale_roas: 3.0, ads_scale_pct: 20, reorder_cover_days: 21, reorder_target_days: 45, reorder_min_units: 5, dead_days: 60, dead_min_stock: 10, auto_publish: true };
 const rules = () => jsetting("agent_rules", RULES0);
 const owners = async () => (await jsetting("agent_owners", {})) as Record<string, string>;
 async function log(agent: string, text: string, kind = "note", data: any = null) { await admin.from("agent_log").insert({ agent, kind, text: text.slice(0, 2000), data }); }
@@ -333,7 +333,7 @@ async function warehouseDaily() {
   const win = Math.min(30, histDays || 30);
   let made = 0; const low: string[] = [];
   for (const p of Object.values(P)) {
-    const units = u30[p.id] ?? u30[p.title] ?? 0; if (!units) continue;
+    const units = u30[p.id] ?? u30[p.title] ?? 0; if (!units || units < R.reorder_min_units) continue; // too few sales to forecast
     const perDay = units / win; const cover = p.stock / perDay;
     if (cover >= R.reorder_cover_days) continue;
     const qty = Math.max(1, Math.ceil(perDay * R.reorder_target_days - p.stock));

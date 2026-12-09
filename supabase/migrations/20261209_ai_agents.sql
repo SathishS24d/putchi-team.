@@ -74,7 +74,7 @@ select 'agent_owners', jsonb_build_object(
 on conflict (key) do nothing;
 
 insert into public.app_settings(key, value, updated_at) values
-  ('agent_rules', '{"min_margin_pct":40,"ads_min_spend":1500,"ads_pause_roas":1.0,"ads_scale_roas":3.0,"ads_scale_pct":20,"reorder_cover_days":21,"reorder_target_days":45,"dead_days":60,"dead_min_stock":10,"auto_publish":true}', now())
+  ('agent_rules', '{"min_margin_pct":40,"ads_min_spend":1500,"ads_pause_roas":1.0,"ads_scale_roas":3.0,"ads_scale_pct":20,"reorder_cover_days":21,"reorder_target_days":45,"reorder_min_units":5,"dead_days":60,"dead_min_stock":10,"auto_publish":true}', now())
 on conflict (key) do nothing;
 
 create or replace function public.agent_is_owner() returns boolean
