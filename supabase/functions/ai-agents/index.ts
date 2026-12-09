@@ -126,6 +126,7 @@ const ALIAS: Record<string, string[]> = {
   weight: ["weight", "weight (g)", "weight grams", "grams", "variant grams"],
   fabric: ["fabric", "material"],
   group: ["group", "handle", "parent", "parent sku", "style code", "style"],
+  template: ["theme template", "template", "template suffix"],
   seo_title: ["seo title"],
   seo_description: ["seo description", "meta description"],
 };
@@ -184,6 +185,7 @@ async function listingCheck(batchId: number, rows: any[]) {
     const data = {
       title, description: desc, type: String(list.find((x) => x.type)?.type || "").trim(), vendor: String(list.find((x) => x.vendor)?.vendor || "").trim() || "The Putchi",
       tags: String(list.find((x) => x.tags)?.tags || "").split(",").map((t) => t.trim()).filter(Boolean), collection: String(list.find((x) => x.collection)?.collection || "").trim(),
+      template: String(list.find((x) => x.template)?.template || "").trim(),
       fabric: String(list.find((x) => x.fabric)?.fabric || "").trim(), seo_title: String(first.seo_title || "").trim(), seo_description: String(first.seo_description || "").trim(),
       extra: first.extra, options: { size: hasSize, color: hasColor }, variants,
     };
@@ -205,7 +207,7 @@ async function listingCheck(batchId: number, rows: any[]) {
       for (const p of out.products || []) {
         const it = chunk[p.i]; if (!it) continue; const d = it.data;
         d.description_html = p.description_html; d.seo_title = d.seo_title || p.seo_title.slice(0, 70); d.seo_description = d.seo_description || p.seo_description.slice(0, 160);
-        d.tags = [...new Set([...d.tags, ...p.tags.map((t: string) => t.toLowerCase())])].slice(0, 15); d.type = d.type || p.product_type;
+        if (!d.tags.length) d.tags = [...new Set(p.tags.map((t: string) => t.toLowerCase()))].slice(0, 10); d.type = d.type || p.product_type;
       }
     } catch (e) { for (const it of chunk) it.issues.push({ level: "warn", text: "AI copy failed (" + String((e as Error).message).slice(0, 80) + "), your own description was used" }); }
   }
@@ -230,9 +232,12 @@ async function createDraft(it: any) {
     inventoryQuantities: [{ locationId: loc, name: "available", quantity: v.stock || 0 }],
   }));
   const input: any = { title: d.title, descriptionHtml: d.description_html || "", vendor: d.vendor, productType: d.type || null, tags: d.tags, status: "DRAFT", seo: { title: d.seo_title || null, description: d.seo_description || null }, productOptions, variants };
-  if (d.collection) { const cid = await collectionId(d.collection); if (cid) input.collections = [cid]; }
+  const tpl = String(d.template || "").trim(); if (tpl && !/^default( product)?$/i.test(tpl)) input.templateSuffix = tpl.replace(/^product\./i, "");
+  const missing: string[] = [];
+  if (d.collection) { const ids: string[] = []; for (const c of d.collection.split(/[,|]/).map((x: string) => x.trim()).filter(Boolean)) { const cid = await collectionId(c); if (cid) ids.push(cid); else missing.push(c); } if (ids.length) input.collections = ids; }
   const r = await gql(`mutation($input:ProductSetInput!){ productSet(input:$input, synchronous:true){ product{ id handle } userErrors{ field message } } }`, { input });
   const ue = r.productSet?.userErrors || []; if (ue.length) throw new Error(ue.map((x: any) => (x.field || []).join(".") + " " + x.message).join("; ").slice(0, 400));
+  if (missing.length) await admin.from("listing_items").update({ issues: [...(it.issues || []), { level: "warn", text: "Collection not found in Shopify (skipped): " + missing.join(", ") }] }).eq("id", it.id);
   return r.productSet.product;
 }
 async function listingPush(batchId: number) {
