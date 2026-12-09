@@ -17,7 +17,7 @@ const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 async function secret(k: string) { const { data } = await admin.from("app_secrets").select("value").eq("key", k).maybeSingle(); return data?.value as string | undefined; }
 async function setting(k: string, d = "") { const { data } = await admin.from("app_settings").select("value").eq("key", k).maybeSingle(); return (data?.value as string | undefined) ?? d; }
 async function jsetting(k: string, d: any) { try { return { ...d, ...JSON.parse(await setting(k, "{}")) }; } catch (_) { return d; } }
-const RULES0 = { min_margin_pct: 40, ads_min_spend: 1500, ads_pause_roas: 1.0, ads_scale_roas: 3.0, ads_scale_pct: 20, reorder_cover_days: 21, reorder_target_days: 45, reorder_min_units: 5, dead_days: 60, dead_min_stock: 10, auto_publish: true };
+const RULES0 = { min_margin_pct: 40, ads_min_spend: 1500, ads_pause_roas: 1.0, ads_scale_roas: 3.0, ads_scale_pct: 20, reorder_cover_days: 21, reorder_target_days: 45, reorder_min_units: 5, dead_days: 60, dead_min_stock: 10, auto_publish: true, publish_all: true };
 const rules = () => jsetting("agent_rules", RULES0);
 const owners = async () => (await jsetting("agent_owners", {})) as Record<string, string>;
 async function log(agent: string, text: string, kind = "note", data: any = null) { await admin.from("agent_log").insert({ agent, kind, text: text.slice(0, 2000), data }); }
@@ -92,127 +92,234 @@ async function mainLocation() {
   if (!hit) throw new Error("No active Shopify location found");
   LOC = hit.id; return LOC;
 }
-let PUB: string | null | undefined;
-async function onlineStore() {
-  if (PUB !== undefined) return PUB;
-  try { const d = await gql(`{ publications(first:20){ nodes{ id name } } }`); PUB = (d.publications?.nodes || []).find((p: any) => /online store/i.test(p.name))?.id || null; } catch (_) { PUB = null; }
-  return PUB;
+let PUBS: { id: string; name: string }[] | null = null;
+async function publications() {
+  if (PUBS) return PUBS;
+  try { const d = await gql(`{ publications(first:30){ nodes{ id name } } }`); PUBS = d.publications?.nodes || []; } catch (_) { PUBS = []; }
+  return PUBS!;
+}
+async function publishAll(productId: string) {
+  // Make the product available on every sales channel (Online Store, Shop, Agentic, Interakt, ...)
+  const pubs = await publications(); if (!pubs.length) return { ok: [], failed: ["Could not read sales channels (needs read_publications)"] };
+  const ok: string[] = [], failed: string[] = [];
+  for (const p of pubs) {
+    try { const r = await gql(`mutation($id:ID!,$p:ID!){ publishablePublish(id:$id, input:[{publicationId:$p}]){ userErrors{ message } } }`, { id: productId, p: p.id }); const e = r.publishablePublish?.userErrors?.[0]?.message; if (e) failed.push(p.name + ": " + e); else ok.push(p.name); }
+    catch (e) { failed.push(p.name + ": " + String((e as Error).message).slice(0, 80)); }
+  }
+  return { ok, failed };
 }
 const collCache: Record<string, string | null> = {};
 async function collectionId(title: string) {
   const t = title.trim(); if (!t) return null; const k = t.toLowerCase();
   if (k in collCache) return collCache[k];
-  const d = await gql(`query($q:String!){ collections(first:5, query:$q){ nodes{ id title } } }`, { q: `title:"${t.replace(/"/g, "")}"` });
-  collCache[k] = (d.collections?.nodes || []).find((c: any) => c.title.toLowerCase() === k)?.id || null;
+  const d = await gql(`query($q:String!){ collections(first:10, query:$q){ nodes{ id title handle } } }`, { q: `title:"${t.replace(/"/g, "")}"` });
+  collCache[k] = (d.collections?.nodes || []).find((c: any) => c.title.toLowerCase() === k || c.handle === k)?.id || null;
   return collCache[k];
 }
 
+// ---------- Shopify lookups used to build products like the store's own ----------
+type MfDef = { ns: string; key: string; type: string; moType?: string | null; moDefId?: string | null };
+let DEFS: Record<string, MfDef> | null = null;
+async function mfDefs() {
+  if (DEFS) return DEFS; DEFS = {};
+  let after: string | null = null;
+  for (let i = 0; i < 10; i++) {
+    const d: any = await gql(`query($a:String){ metafieldDefinitions(ownerType: PRODUCT, first: 250, after: $a){ nodes{ namespace key type{ name } validations{ name value } } pageInfo{ hasNextPage endCursor } } }`, { a: after });
+    for (const n of d.metafieldDefinitions?.nodes || []) {
+      const v = (n.validations || []).find((x: any) => /metaobject_definition_id/.test(x.name));
+      DEFS[n.namespace + "." + n.key] = { ns: n.namespace, key: n.key, type: n.type.name, moDefId: v ? String(v.value).replace(/^\["?|"?\]$/g, "").split('","')[0] : null };
+    }
+    if (!d.metafieldDefinitions?.pageInfo?.hasNextPage) break; after = d.metafieldDefinitions.pageInfo.endCursor;
+  }
+  return DEFS;
+}
+const moTypeCache: Record<string, string | null> = {};
+async function moTypeOf(def: MfDef) {
+  if (def.moType !== undefined && def.moType !== null) return def.moType;
+  if (def.moDefId) {
+    if (!(def.moDefId in moTypeCache)) { try { const d = await gql(`query($id:ID!){ metaobjectDefinition(id:$id){ type } }`, { id: def.moDefId }); moTypeCache[def.moDefId] = d.metaobjectDefinition?.type || null; } catch (_) { moTypeCache[def.moDefId] = null; } }
+    def.moType = moTypeCache[def.moDefId];
+  }
+  if (!def.moType && def.ns === "shopify") def.moType = "shopify--" + def.key; // Shopify's standard category values (size, color-pattern, fabric...)
+  return def.moType || null;
+}
+const moCache: Record<string, { id: string; handle: string; name: string }[]> = {};
+const slug = (s: string) => String(s || "").toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/[\s_]+/g, "-").replace(/-+/g, "-");
+async function metaobjectId(type: string, val: string) {
+  if (!moCache[type]) {
+    moCache[type] = []; let after: string | null = null;
+    for (let i = 0; i < 8; i++) {
+      const d: any = await gql(`query($t:String!,$a:String){ metaobjects(type:$t, first:250, after:$a){ nodes{ id handle displayName } pageInfo{ hasNextPage endCursor } } }`, { t: type, a: after });
+      for (const n of d.metaobjects?.nodes || []) moCache[type].push({ id: n.id, handle: n.handle, name: String(n.displayName || "") });
+      if (!d.metaobjects?.pageInfo?.hasNextPage) break; after = d.metaobjects.pageInfo.endCursor;
+    }
+  }
+  const v = String(val).trim(), lv = v.toLowerCase();
+  const L = moCache[type];
+  return (L.find((x) => x.handle === v) || L.find((x) => x.name.toLowerCase() === lv) || L.find((x) => x.handle === slug(v)) || L.find((x) => x.handle.replace(/-\d+$/, "") === slug(v)))?.id || null;
+}
+const prodCache: Record<string, string | null> = {};
+async function productIdByHandle(h: string) {
+  if (h in prodCache) return prodCache[h];
+  try { const d = await gql(`query($h:String!){ productByIdentifier(identifier:{handle:$h}){ id } }`, { h }); prodCache[h] = d.productByIdentifier?.id || null; } catch (_) { prodCache[h] = null; }
+  return prodCache[h];
+}
+const catCache: Record<string, string | null> = {};
+async function categoryId(path: string) {
+  const p = path.trim(); if (!p) return null; if (p in catCache) return catCache[p];
+  const last = p.split(">").pop()!.trim();
+  try {
+    const d = await gql(`query($s:String!){ taxonomy{ categories(first:20, search:$s){ nodes{ id fullName name } } } }`, { s: last });
+    const N = d.taxonomy?.categories?.nodes || [];
+    catCache[p] = (N.find((c: any) => c.fullName.toLowerCase() === p.toLowerCase()) || N.find((c: any) => c.name.toLowerCase() === last.toLowerCase()))?.id || null;
+  } catch (_) { catCache[p] = null; }
+  return catCache[p];
+}
+// Turns a sheet cell into the value format Shopify expects for that metafield's type
+async function mfValue(def: MfDef, raw: string, warn: (t: string) => void): Promise<string | null> {
+  const t = def.type; const isList = t.startsWith("list."); const base = t.replace(/^list\./, "");
+  const parts = isList ? raw.split(/\s*;\s*|\n/).map((x) => x.trim()).filter(Boolean) : [raw.trim()];
+  const conv = async (x: string): Promise<string | number | boolean | null> => {
+    if (base === "metaobject_reference" || base === "mixed_reference") { const ty = await moTypeOf(def); const id = ty ? await metaobjectId(ty, x) : null; if (!id) warn(`${def.ns}.${def.key}: "${x}" not found`); return id; }
+    if (base === "product_reference") { const id = await productIdByHandle(x); if (!id) warn(`${def.ns}.${def.key}: product "${x}" not found`); return id; }
+    if (base === "collection_reference") { const id = await collectionId(x); if (!id) warn(`${def.ns}.${def.key}: collection "${x}" not found`); return id; }
+    if (/file_reference|page_reference|variant_reference|customer_reference|company_reference/.test(base)) { warn(`${def.ns}.${def.key}: ${base} values are skipped, set them in Shopify`); return null; }
+    if (base === "boolean") return /^(true|yes|1)$/i.test(x);
+    if (base === "number_integer") return Math.round(Number(String(x).replace(/^'/, "")));
+    if (base === "number_decimal") return Number(String(x).replace(/^'/, ""));
+    if (base === "rich_text_field") return x.startsWith("{") ? x : JSON.stringify({ type: "root", children: x.split(/\n{2,}/).map((p) => ({ type: "paragraph", children: [{ type: "text", value: p }] })) });
+    return String(x).replace(/^'/, "");
+  };
+  const vals: any[] = []; for (const p of parts) { const v = await conv(p); if (v !== null && v !== undefined && !(typeof v === "number" && isNaN(v))) vals.push(v); }
+  if (!vals.length) return null;
+  if (isList) return JSON.stringify(vals);
+  const v = vals[0]; return typeof v === "string" ? v : String(v);
+}
+
 // ===================== LISTING AGENT =====================
+// Accepts either (a) a Shopify product export CSV (Handle, Option1 Name, Variant SKU, metafield columns ...)
+// or (b) a simple sheet (Title, SKU, Size, Price, MRP, Cost Price, Stock ...). Both become the same product shape.
 const ALIAS: Record<string, string[]> = {
   title: ["title", "product name", "product title", "name", "product"],
-  description: ["description", "desc", "body", "body html", "product description", "details"],
-  sku: ["sku", "sku code", "item code", "code", "variant sku"],
-  price: ["price", "selling price", "sp", "offer price", "sale price", "variant price"],
-  mrp: ["mrp", "compare at price", "compare_at_price", "compare price", "original price", "variant compare at price"],
-  cost: ["cost", "cost price", "cp", "purchase price", "cost per item"],
-  size: ["size", "option1 value", "variant", "option"],
-  color: ["color", "colour", "option2 value"],
-  stock: ["stock", "qty", "quantity", "inventory", "inventory qty", "variant inventory qty"],
-  type: ["product type", "type", "category"],
-  vendor: ["vendor", "brand"],
-  tags: ["tags", "tag"],
-  collection: ["collection", "collections"],
-  barcode: ["barcode", "ean", "upc", "variant barcode"],
-  weight: ["weight", "weight (g)", "weight grams", "grams", "variant grams"],
-  fabric: ["fabric", "material"],
-  group: ["group", "handle", "parent", "parent sku", "style code", "style"],
-  template: ["theme template", "template", "template suffix"],
-  seo_title: ["seo title"],
-  seo_description: ["seo description", "meta description"],
+  description: ["description", "desc", "body", "product description", "details"],
+  sku: ["sku", "sku code", "item code", "code"],
+  price: ["price", "selling price", "sp", "offer price", "sale price"],
+  mrp: ["mrp", "compare at price", "compare_at_price", "compare price", "original price", "mrp / slash price"],
+  cost: ["cost", "cost price", "cp", "purchase price", "total cost price (direct + indirect)"],
+  size: ["size"], color: ["color", "colour"], pack: ["pack", "packs"],
+  stock: ["stock", "qty", "quantity", "inventory", "virtual inventory"],
+  type: ["product type", "type"], vendor: ["vendor", "brand"], tags: ["tags", "tag"],
+  collection: ["collection", "collections"], barcode: ["barcode", "ean", "upc"],
+  weight: ["weight", "weight (g)", "weight grams", "grams"], fabric: ["fabric", "material"],
+  category: ["product category", "category"], group: ["group", "handle", "parent", "style code"],
+  template: ["theme template", "template", "template suffix"], seo_title: ["seo title"], seo_description: ["seo description", "meta description"],
 };
 const norm = (s: string) => String(s || "").toLowerCase().replace(/[_\-]+/g, " ").replace(/\s+/g, " ").trim();
-const num = (v: any) => { const n = Number(String(v ?? "").replace(/[₹,\s]|rs\.?|inr/gi, "")); return isFinite(n) && String(v ?? "").trim() !== "" ? n : null; };
+const num = (v: any) => { const s = String(v ?? "").trim().replace(/^'/, ""); if (!s) return null; const n = Number(s.replace(/[₹,\s]|rs\.?|inr/gi, "")); return isFinite(n) ? n : null; };
+const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
+const toHtml = (t: string) => /<\/?(p|ul|li|br|h\d|strong|b)\b/i.test(t) ? t : t.split(/\n{2,}/).map((p) => "<p>" + esc(p.trim()).replace(/\n/g, "<br>") + "</p>").join("");
+const cell = (r: Record<string, any>, k: string) => { const v = r[k]; return v == null ? "" : String(v).trim(); };
+const splitList = (s: string) => String(s || "").split(/[,|]/).map((x) => x.trim()).filter(Boolean);
+
+function fromShopifyCsv(rows: Record<string, any>[]) {
+  const keys = Object.keys(rows[0] || {});
+  const mfCols = keys.map((k) => ({ k, m: /\(product\.metafields\.([^.]+)\.([^)]+)\)\s*$/.exec(k) })).filter((x) => x.m).map((x) => ({ col: x.k, ns: x.m![1], key: x.m![2] }));
+  const byHandle: Record<string, Record<string, any>[]> = {};
+  rows.forEach((r, i) => { const h = cell(r, "Handle"); if (!h) return; r.__row = i + 2; (byHandle[h] ||= []).push(r); });
+  return Object.entries(byHandle).map(([handle, list]) => {
+    const f = list[0];
+    const options: any[] = [];
+    for (const n of [1, 2, 3]) { const name = cell(f, `Option${n} Name`); if (!name || name === "Title") continue; const lt = cell(f, `Option${n} Linked To`); const m = /product\.metafields\.([^.]+)\.(.+)$/.exec(lt); options.push({ name, n, linked: m ? { ns: m[1], key: m[2] } : null }); }
+    const variants = list.filter((r) => cell(r, "Variant SKU") || cell(r, "Variant Price") || options.some((o) => cell(r, `Option${o.n} Value`))).map((r) => ({
+      row: r.__row, opt: options.map((o) => cell(r, `Option${o.n} Value`)), sku: cell(r, "Variant SKU"), price: num(r["Variant Price"]), mrp: num(r["Variant Compare At Price"]), cost: num(r["Cost per item"]),
+      stock: num(r["Variant Inventory Qty"] ?? r["Inventory Available"] ?? r["Stock"]), grams: num(r["Variant Grams"]), policy: cell(r, "Variant Inventory Policy") || "deny",
+      taxable: cell(r, "Variant Taxable") ? /true/i.test(cell(r, "Variant Taxable")) : true, ship: cell(r, "Variant Requires Shipping") ? /true/i.test(cell(r, "Variant Requires Shipping")) : true,
+      barcode: (cell(r, "Variant Barcode") || cell(r, "Variant Barcodes")).replace(/^'/, "") || null, image: cell(r, "Variant Image") || null,
+    }));
+    const images = list.filter((r) => cell(r, "Image Src")).map((r) => ({ src: cell(r, "Image Src"), alt: cell(r, "Image Alt Text"), pos: num(r["Image Position"]) || 99 })).sort((a, b) => a.pos - b.pos);
+    const metafields = mfCols.map((c) => ({ ns: c.ns, key: c.key, value: cell(f, c.col) })).filter((x) => x.value && !/^app--/.test(x.ns));
+    return {
+      handle, title: cell(f, "Title"), body_html: cell(f, "Body (HTML)"), vendor: cell(f, "Vendor"), category: cell(f, "Product Category"), type: cell(f, "Type"),
+      tags: splitList(cell(f, "Tags")), published: !/false/i.test(cell(f, "Published")), seo_title: cell(f, "SEO Title"), seo_description: cell(f, "SEO Description"),
+      template: cell(f, "Template Suffix") || cell(f, "Theme Template"), collections: splitList(cell(f, "Collections") || cell(f, "Collection")),
+      options, variants, images, metafields, firstRow: f.__row,
+    };
+  });
+}
 function mapRow(r: Record<string, any>) {
-  const out: any = { extra: {} }; const used = new Set<string>();
-  const keys = Object.keys(r);
+  const out: any = { extra: {} }; const used = new Set<string>(); const keys = Object.keys(r);
   for (const [f, al] of Object.entries(ALIAS)) { const k = keys.find((x) => !used.has(x) && al.includes(norm(x))); if (k) { out[f] = r[k]; used.add(k); } }
   for (const k of keys) if (!used.has(k) && String(r[k] ?? "").trim()) out.extra[k] = String(r[k]).slice(0, 300);
   return out;
 }
-const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
-const toHtml = (t: string) => /<\/?(p|ul|li|br|h\d|strong|b)\b/i.test(t) ? t : t.split(/\n{2,}/).map((p) => "<p>" + esc(p.trim()).replace(/\n/g, "<br>") + "</p>").join("");
+function fromSimpleSheet(rows: Record<string, any>[]) {
+  const mapped = rows.map((r, i) => ({ ...mapRow(r), row: i + 2 }));
+  const groups: Record<string, any[]> = {};
+  for (const m of mapped) { const g = norm(m.group || m.title || "") || "row-" + m.row; (groups[g] ||= []).push(m); }
+  return Object.values(groups).map((list) => {
+    const f = list[0]; const pick = (k: string) => String(list.find((x) => String(x[k] ?? "").trim())?.[k] ?? "").trim();
+    const title = pick("title");
+    const optDefs = [["size", "Size"], ["color", "Color"], ["pack", "Packs"]].filter(([k]) => list.some((x) => String(x[k] ?? "").trim()));
+    return {
+      handle: slug(pick("group") && !/\s/.test(pick("group")) ? pick("group") : title), title, body_html: "", description: pick("description"), vendor: pick("vendor") || "Putchi", category: pick("category"), type: pick("type"),
+      tags: splitList(pick("tags")), published: true, seo_title: pick("seo_title"), seo_description: pick("seo_description"), template: pick("template"), collections: splitList(pick("collection")), fabric: pick("fabric"),
+      options: optDefs.map(([, name], i) => ({ name, n: i + 1, linked: null })),
+      variants: list.map((x) => ({ row: x.row, opt: optDefs.map(([k]) => String(x[k] ?? "").trim() || "Default"), sku: String(x.sku || "").trim(), price: num(x.price), mrp: num(x.mrp), cost: num(x.cost), stock: num(x.stock), grams: num(x.weight), policy: "deny", taxable: true, ship: true, barcode: String(x.barcode || "").trim() || null, image: null })),
+      images: [], metafields: [], extra: f.extra, firstRow: f.row,
+    };
+  });
+}
 
 async function listingCheck(batchId: number, rows: any[]) {
   const R = await rules();
-  const mapped = rows.map((r, i) => ({ ...mapRow(r), row: i + 2 }));
+  const isShopify = rows.length && Object.keys(rows[0]).some((k) => k.trim() === "Handle") && Object.keys(rows[0]).some((k) => k.trim() === "Variant SKU");
+  const products = isShopify ? fromShopifyCsv(rows) : fromSimpleSheet(rows);
   const skuCount: Record<string, number> = {};
-  mapped.forEach((m) => { const s = String(m.sku || "").trim().toUpperCase(); if (s) skuCount[s] = (skuCount[s] || 0) + 1; });
-  const skus = Object.keys(skuCount);
-  const existing: Record<string, string> = {};
-  for (let i = 0; i < skus.length; i += 300) {
-    const { data } = await admin.from("shop_products").select("sku,title").in("sku", skus.slice(i, i + 300));
-    (data || []).forEach((p: any) => existing[String(p.sku).toUpperCase()] = p.title);
-  }
-  const groups: Record<string, any[]> = {};
-  for (const m of mapped) { const g = norm(m.group || m.title || "") || "row-" + m.row; (groups[g] ||= []).push(m); }
+  products.forEach((p: any) => p.variants.forEach((v: any) => { const s = v.sku.toUpperCase(); if (s) skuCount[s] = (skuCount[s] || 0) + 1; }));
   const items: any[] = [];
-  for (const [g, list] of Object.entries(groups)) {
+  for (const p of products as any[]) {
     const issues: { level: string; text: string }[] = [];
-    const first = list[0];
-    const title = String(list.find((x) => x.title)?.title || "").trim();
-    if (!title) issues.push({ level: "block", text: `Row ${first.row}: title is missing` });
-    const hasSize = list.some((x) => String(x.size || "").trim()), hasColor = list.some((x) => String(x.color || "").trim());
-    if (list.length > 1 && !hasSize && !hasColor) issues.push({ level: "block", text: `Rows ${list.map((x) => x.row).join(", ")} have the same title but no size or colour to tell them apart` });
+    if (!p.title) issues.push({ level: "block", text: `Row ${p.firstRow}: title is missing` });
+    if (!p.handle) issues.push({ level: "block", text: `Row ${p.firstRow}: handle is missing` });
+    if (!p.variants.length) issues.push({ level: "block", text: "No variants (SKU / price rows) found" });
     const combos = new Set<string>();
-    const variants = list.map((x) => {
-      const sku = String(x.sku || "").trim(); const price = num(x.price), mrp0 = num(x.mrp), cost = num(x.cost), stock = num(x.stock);
-      let mrp = mrp0;
-      if (!sku) issues.push({ level: "block", text: `Row ${x.row}: SKU is missing` });
-      else if (skuCount[sku.toUpperCase()] > 1) issues.push({ level: "block", text: `Row ${x.row}: SKU ${sku} appears more than once in the sheet` });
-      else if (existing[sku.toUpperCase()]) issues.push({ level: "block", text: `Row ${x.row}: SKU ${sku} is already on Shopify (${existing[sku.toUpperCase()]})` });
-      if (price == null || price <= 0) issues.push({ level: "block", text: `Row ${x.row}: price is missing or zero` });
-      if (price && cost != null && cost >= price) issues.push({ level: "block", text: `Row ${x.row}: selling price ${inr(price)} is not above cost ${inr(cost)}` });
-      else if (price && cost != null && (price - cost) / price * 100 < R.min_margin_pct) issues.push({ level: "warn", text: `Row ${x.row}: margin is only ${Math.round((price - cost) / price * 100)}% (target ${R.min_margin_pct}%)` });
-      if (price && cost == null) issues.push({ level: "warn", text: `Row ${x.row}: no cost price, so margin can't be checked` });
-      if (mrp != null && price != null && mrp < price) { issues.push({ level: "warn", text: `Row ${x.row}: MRP ${inr(mrp)} is below the price, so MRP was left out` }); mrp = null; }
-      const size = String(x.size || "").trim(), color = String(x.color || "").trim();
-      const combo = (size + "|" + color).toLowerCase();
-      if (list.length > 1) { if (combos.has(combo)) issues.push({ level: "block", text: `Row ${x.row}: size/colour ${size} ${color} repeats in the same product` }); combos.add(combo); }
-      return { row: x.row, sku, price, mrp, cost, stock: stock == null ? 0 : Math.max(0, Math.round(stock)), size, color, barcode: String(x.barcode || "").trim() || null, weight: num(x.weight) };
-    });
-    if (!list.some((x) => String(x.stock ?? "").trim())) issues.push({ level: "warn", text: "No stock given, so stock was set to 0" });
-    const desc = String(list.find((x) => x.description)?.description || "").trim();
-    const data = {
-      title, description: desc, type: String(list.find((x) => x.type)?.type || "").trim(), vendor: String(list.find((x) => x.vendor)?.vendor || "").trim() || "The Putchi",
-      tags: String(list.find((x) => x.tags)?.tags || "").split(",").map((t) => t.trim()).filter(Boolean), collection: String(list.find((x) => x.collection)?.collection || "").trim(),
-      template: String(list.find((x) => x.template)?.template || "").trim(),
-      fabric: String(list.find((x) => x.fabric)?.fabric || "").trim(), seo_title: String(first.seo_title || "").trim(), seo_description: String(first.seo_description || "").trim(),
-      extra: first.extra, options: { size: hasSize, color: hasColor }, variants,
-    };
-    items.push({ batch_id: batchId, grp: g.slice(0, 200), title: title || "(no title)", sku_list: variants.map((v) => v.sku).filter(Boolean), data, issues, status: issues.some((x) => x.level === "block") ? "blocked" : "ready" });
+    for (const v of p.variants) {
+      if (!v.sku) issues.push({ level: "block", text: `Row ${v.row}: SKU is missing` });
+      else if (skuCount[v.sku.toUpperCase()] > 1) issues.push({ level: "block", text: `Row ${v.row}: SKU ${v.sku} appears more than once in the sheet` });
+      if (v.price == null || v.price <= 0) issues.push({ level: "block", text: `Row ${v.row}: price is missing or zero` });
+      if (v.price && v.cost != null && v.cost >= v.price) issues.push({ level: "block", text: `Row ${v.row}: selling price ${inr(v.price)} is not above cost ${inr(v.cost)}` });
+      else if (v.price && v.cost != null && (v.price - v.cost) / v.price * 100 < R.min_margin_pct) issues.push({ level: "warn", text: `Row ${v.row}: margin is only ${Math.round((v.price - v.cost) / v.price * 100)}% (target ${R.min_margin_pct}%)` });
+      if (v.price && v.cost == null) issues.push({ level: "warn", text: `Row ${v.row}: no cost price, so margin can't be checked` });
+      if (v.mrp != null && v.price != null && v.mrp < v.price) { issues.push({ level: "warn", text: `Row ${v.row}: compare-at ${inr(v.mrp)} is below the price, so it was left out` }); v.mrp = null; }
+      if (p.options.length && v.opt.some((x: string) => !x)) issues.push({ level: "block", text: `Row ${v.row}: an option value (${p.options.map((o: any) => o.name).join(" / ")}) is empty` });
+      const c = v.opt.join("|").toLowerCase(); if (combos.has(c)) issues.push({ level: "block", text: `Row ${v.row}: option combination ${v.opt.join(" / ")} repeats` }); combos.add(c);
+    }
+    if (p.variants.length && p.variants.every((v: any) => v.stock == null)) issues.push({ level: "warn", text: "No stock column, so stock was set to 0 (existing drafts keep their stock)" });
+    if (!p.collections.length) issues.push({ level: "warn", text: "No collections given" });
+    items.push({ batch_id: batchId, grp: p.handle.slice(0, 200), title: p.title || "(no title)", sku_list: p.variants.map((v: any) => v.sku).filter(Boolean), data: { ...p, format: isShopify ? "shopify" : "simple" }, issues, status: issues.some((x) => x.level === "block") ? "blocked" : "ready" });
   }
-  // Write the missing copy (description, SEO, tags) for the products that can go up
-  const ready = items.filter((x) => x.status === "ready");
+  // Write only what is missing (description, SEO, tags)
+  const need = items.filter((x) => x.status === "ready" && (!x.data.body_html || !x.data.seo_title || !x.data.seo_description || !x.data.tags.length));
   const brief = (await setting("social_brief", "")).slice(0, 1200);
-  for (let i = 0; i < ready.length; i += 12) {
-    const chunk = ready.slice(i, i + 12);
+  for (let i = 0; i < need.length; i += 10) {
+    const chunk = need.slice(i, i + 10);
     try {
       const out = await ai(
         "You write Shopify product copy for The Putchi (theputchi.com), an Indian maternity, nursing/feeding, postpartum and baby wear brand. For each product: " +
-        "description_html = if the given description is empty, write 2 short paragraphs plus a <ul> of 4-6 points (fabric, fit, feeding access, comfort, care) using only facts given; if a description is given, return it formatted as clean HTML without changing facts. " +
-        "seo_title max 60 characters with the product name and a key search phrase. seo_description max 155 characters. tags: 5-8 lowercase tags shoppers would search. product_type: keep the given one or pick a short type like 'Feeding Kurti'. Never invent prices, fabric or sizes that are not given. Indian English, warm, no hype." + (brief ? "\nBRAND BRIEF: " + brief : ""),
-        JSON.stringify(chunk.map((x, k) => ({ i: k, title: x.data.title, description: x.data.description, type: x.data.type, fabric: x.data.fabric, sizes: x.data.variants.map((v: any) => v.size).filter(Boolean), colours: [...new Set(x.data.variants.map((v: any) => v.color).filter(Boolean))], tags: x.data.tags, extra: x.data.extra }))),
-        "copy", S({ products: arr(S({ i: { type: "integer" }, description_html: str, seo_title: str, seo_description: str, tags: arr(str), product_type: str })) }),
+        "description_html = if body_html is empty, write it in the brand's usual structure: a bold one-line intro paragraph, <p><strong>Fabric</strong>: ...</p>, <p><strong>Description:</strong></p> with 2 bullet lines, <p><strong>Why You'll Love It:</strong></p> with 4-6 bold-led bullet lines, <p><strong>Perfect For:</strong></p> with 1-2 lines; use only facts given. If body_html is given, return it unchanged. " +
+        "seo_title max 60 characters. seo_description max 155 characters. tags: 5-8 tags shoppers would search. Never invent prices, fabric, sizes or claims not given. Indian English, warm, no hype." + (brief ? "\nBRAND BRIEF: " + brief : ""),
+        JSON.stringify(chunk.map((x, k) => ({ i: k, title: x.data.title, body_html: x.data.body_html, description: x.data.description || "", type: x.data.type, fabric: x.data.fabric || "", options: x.data.options.map((o: any, j: number) => ({ name: o.name, values: [...new Set(x.data.variants.map((v: any) => v.opt[j]))] })), extra: x.data.extra || {} }))),
+        "copy", S({ products: arr(S({ i: { type: "integer" }, description_html: str, seo_title: str, seo_description: str, tags: arr(str) })) }),
       );
       for (const p of out.products || []) {
         const it = chunk[p.i]; if (!it) continue; const d = it.data;
-        d.description_html = p.description_html; d.seo_title = d.seo_title || p.seo_title.slice(0, 70); d.seo_description = d.seo_description || p.seo_description.slice(0, 160);
-        if (!d.tags.length) d.tags = [...new Set(p.tags.map((t: string) => t.toLowerCase()))].slice(0, 10); d.type = d.type || p.product_type;
+        if (!d.body_html) d.body_html = d.description ? toHtml(d.description) : p.description_html;
+        d.seo_title = d.seo_title || p.seo_title.slice(0, 70); d.seo_description = d.seo_description || p.seo_description.slice(0, 160);
+        if (!d.tags.length) d.tags = [...new Set(p.tags.map((t: string) => t.toLowerCase()))].slice(0, 10);
       }
-    } catch (e) { for (const it of chunk) it.issues.push({ level: "warn", text: "AI copy failed (" + String((e as Error).message).slice(0, 80) + "), your own description was used" }); }
+    } catch (e) { for (const it of chunk) { it.issues.push({ level: "warn", text: "AI copy failed (" + String((e as Error).message).slice(0, 80) + ")" }); if (!it.data.body_html && it.data.description) it.data.body_html = toHtml(it.data.description); } }
   }
-  for (const it of ready) if (!it.data.description_html) it.data.description_html = it.data.description ? toHtml(it.data.description) : "";
-  for (let i = 0; i < items.length; i += 200) { const { error } = await admin.from("listing_items").insert(items.slice(i, i + 200)); if (error) throw new Error(error.message); }
+  for (let i = 0; i < items.length; i += 100) { const { error } = await admin.from("listing_items").insert(items.slice(i, i + 100)); if (error) throw new Error(error.message); }
   await batchCounts(batchId, "uploading");
 }
 async function batchCounts(batchId: number, status?: string) {
@@ -221,46 +328,96 @@ async function batchCounts(batchId: number, status?: string) {
   const up: any = { counts: c, updated_at: now() }; if (status) up.status = status;
   await admin.from("listing_batches").update(up).eq("id", batchId); return c;
 }
-async function createDraft(it: any) {
-  const d = it.data; const loc = await mainLocation();
-  const opts: any[] = []; if (d.options.size) opts.push("Size"); if (d.options.color) opts.push("Color");
-  const productOptions = opts.length ? opts.map((n, i) => ({ name: n, position: i + 1, values: [...new Set(d.variants.map((v: any) => (n === "Size" ? v.size : v.color) || "Default"))].map((name) => ({ name })) })) : [{ name: "Title", position: 1, values: [{ name: "Default Title" }] }];
-  const variants = d.variants.map((v: any) => ({
-    optionValues: opts.length ? opts.map((n) => ({ optionName: n, name: (n === "Size" ? v.size : v.color) || "Default" })) : [{ optionName: "Title", name: "Default Title" }],
-    price: String(v.price), compareAtPrice: v.mrp ? String(v.mrp) : null, barcode: v.barcode || null,
-    inventoryItem: { sku: v.sku, tracked: true, cost: v.cost != null ? String(v.cost) : null, ...(v.weight ? { measurement: { weight: { value: v.weight, unit: "GRAMS" } } } : {}) },
-    inventoryQuantities: [{ locationId: loc, name: "available", quantity: v.stock || 0 }],
-  }));
-  const input: any = { title: d.title, descriptionHtml: d.description_html || "", vendor: d.vendor, productType: d.type || null, tags: d.tags, status: "DRAFT", seo: { title: d.seo_title || null, description: d.seo_description || null }, productOptions, variants };
+// Creates the product as a Shopify draft, or overwrites it if a DRAFT with the same handle exists. Live products are never touched.
+async function upsertDraft(it: any) {
+  const d = it.data; const warns: string[] = []; const warn = (t: string) => { if (!warns.includes(t)) warns.push(t); };
+  const ex = await gql(`query($h:String!){ productByIdentifier(identifier:{handle:$h}){ id status title variants(first:250){ nodes{ id sku inventoryItem{ id } } } } }`, { h: d.handle });
+  const cur = ex.productByIdentifier;
+  if (cur && cur.status !== "DRAFT") throw new Error(`"${cur.title}" already uses this handle and is ${cur.status.toLowerCase()} in Shopify, so it was not changed. Only drafts are overwritten.`);
+  // SKU clash with a different product
+  const skus = d.variants.map((v: any) => v.sku).filter(Boolean);
+  for (let i = 0; i < skus.length; i += 20) {
+    const q = skus.slice(i, i + 20).map((s: string) => `sku:"${s.replace(/"/g, "")}"`).join(" OR ");
+    const r = await gql(`query($q:String!){ productVariants(first:50, query:$q){ nodes{ sku product{ id handle title } } } }`, { q });
+    const clash = (r.productVariants?.nodes || []).find((n: any) => skus.includes(n.sku) && (!cur || n.product.id !== cur.id));
+    if (clash) throw new Error(`SKU ${clash.sku} is already used by "${clash.product.title}" (${clash.product.handle}). Nothing was changed.`);
+  }
+  const defs = await mfDefs(); const loc = await mainLocation();
+  // options (linked to Shopify standard values when the sheet says so)
+  const productOptions: any[] = []; const linkedIds: Record<number, Record<string, string>> = {};
+  for (const [j, o] of d.options.entries()) {
+    const vals = [...new Set(d.variants.map((v: any) => v.opt[j]))] as string[];
+    if (o.linked) {
+      const def = defs[o.linked.ns + "." + o.linked.key] || { ns: o.linked.ns, key: o.linked.key, type: "list.metaobject_reference" };
+      const ty = await moTypeOf(def); const map: Record<string, string> = {};
+      for (const v of vals) { const id = ty ? await metaobjectId(ty, v) : null; if (!id) throw new Error(`${o.name} value "${v}" is not one of the store's ${o.name} values (${o.linked.ns}.${o.linked.key})`); map[v] = id; }
+      linkedIds[j] = map;
+      productOptions.push({ name: o.name, position: j + 1, linkedMetafield: { namespace: o.linked.ns, key: o.linked.key, values: vals.map((v) => map[v]) } });
+    } else productOptions.push({ name: o.name, position: j + 1, values: vals.map((name) => ({ name })) });
+  }
+  if (!productOptions.length) productOptions.push({ name: "Title", position: 1, values: [{ name: "Default Title" }] });
+  const oldBySku: Record<string, any> = {}; (cur?.variants?.nodes || []).forEach((v: any) => { if (v.sku) oldBySku[v.sku] = v; });
+  const variants = d.variants.map((v: any) => {
+    const ov = d.options.length ? d.options.map((o: any, j: number) => linkedIds[j] ? { optionName: o.name, linkedMetafieldValue: linkedIds[j][v.opt[j]] } : { optionName: o.name, name: v.opt[j] }) : [{ optionName: "Title", name: "Default Title" }];
+    const x: any = { optionValues: ov, price: String(v.price), compareAtPrice: v.mrp ? String(v.mrp) : null, sku: v.sku, inventoryPolicy: /continue/i.test(v.policy) ? "CONTINUE" : "DENY", taxable: v.taxable,
+      inventoryItem: { sku: v.sku, tracked: true, requiresShipping: v.ship, cost: v.cost != null ? String(v.cost) : null, ...(v.grams ? { measurement: { weight: { value: v.grams, unit: "GRAMS" } } } : {}) } };
+    if (v.barcode) x.barcode = v.barcode;
+    if (oldBySku[v.sku]) x.id = oldBySku[v.sku].id; else x.inventoryQuantities = [{ locationId: loc, name: "available", quantity: Math.max(0, Math.round(v.stock || 0)) }];
+    return x;
+  });
+  const input: any = { handle: d.handle, title: d.title, descriptionHtml: d.body_html || "", vendor: d.vendor || "Putchi", productType: d.type || null, tags: d.tags, status: "DRAFT",
+    seo: { title: d.seo_title || null, description: d.seo_description || null }, productOptions, variants };
   const tpl = String(d.template || "").trim(); if (tpl && !/^default( product)?$/i.test(tpl)) input.templateSuffix = tpl.replace(/^product\./i, "");
-  const missing: string[] = [];
-  if (d.collection) { const ids: string[] = []; for (const c of d.collection.split(/[,|]/).map((x: string) => x.trim()).filter(Boolean)) { const cid = await collectionId(c); if (cid) ids.push(cid); else missing.push(c); } if (ids.length) input.collections = ids; }
-  const r = await gql(`mutation($input:ProductSetInput!){ productSet(input:$input, synchronous:true){ product{ id handle } userErrors{ field message } } }`, { input });
-  const ue = r.productSet?.userErrors || []; if (ue.length) throw new Error(ue.map((x: any) => (x.field || []).join(".") + " " + x.message).join("; ").slice(0, 400));
-  if (missing.length) await admin.from("listing_items").update({ issues: [...(it.issues || []), { level: "warn", text: "Collection not found in Shopify (skipped): " + missing.join(", ") }] }).eq("id", it.id);
-  return r.productSet.product;
+  if (d.category) { const cid = await categoryId(d.category); if (cid) input.category = cid; else warn("Category not found: " + d.category); }
+  if (d.collections?.length) { const ids: string[] = []; for (const c of d.collections) { const id = await collectionId(c); if (id) ids.push(id); else warn("Collection not found (skipped): " + c); } if (ids.length) input.collections = ids; }
+  if (d.images?.length) input.files = d.images.map((im: any) => ({ originalSource: im.src, alt: im.alt || d.title, contentType: "IMAGE" }));
+  // metafields: skip the ones Shopify fills from linked options
+  const linkedKeys = new Set(d.options.filter((o: any) => o.linked).map((o: any) => o.linked.ns + "." + o.linked.key));
+  const mfs: any[] = [];
+  for (const m of d.metafields || []) {
+    const k = m.ns + "." + m.key; if (linkedKeys.has(k)) continue;
+    let def = defs[k]; if (!def) { if (m.ns === "shopify") def = { ns: m.ns, key: m.key, type: "list.metaobject_reference" }; else { warn(`Metafield ${k} has no definition in Shopify (skipped)`); continue; } }
+    try { const value = await mfValue(def, m.value, warn); if (value != null) mfs.push({ namespace: m.ns, key: m.key, type: def.type, value }); } catch (e) { warn(`${k}: ${String((e as Error).message).slice(0, 80)}`); }
+  }
+  if (mfs.length) input.metafields = mfs;
+  const r = await gql(`mutation($input:ProductSetInput!,$id:ProductSetIdentifiers){ productSet(input:$input, identifier:$id, synchronous:true){ product{ id handle variants(first:250){ nodes{ sku inventoryItem{ id } } } } userErrors{ field message } } }`, { input, id: cur ? { id: cur.id } : null });
+  const ue = r.productSet?.userErrors || []; if (ue.length) throw new Error(ue.map((x: any) => (x.field || []).join(".") + " " + x.message).join("; ").slice(0, 500));
+  const p = r.productSet.product;
+  // stock for variants that already existed in the draft
+  if (cur) {
+    const qs = d.variants.filter((v: any) => oldBySku[v.sku] && v.stock != null).map((v: any) => ({ inventoryItemId: (p.variants.nodes.find((n: any) => n.sku === v.sku) || oldBySku[v.sku]).inventoryItem.id, locationId: loc, quantity: Math.max(0, Math.round(v.stock)) }));
+    if (qs.length) { try { const s = await gql(`mutation($i:InventorySetQuantitiesInput!){ inventorySetQuantities(input:$i){ userErrors{ message } } }`, { i: { name: "available", reason: "correction", ignoreCompareQuantity: true, quantities: qs } }); const e = s.inventorySetQuantities?.userErrors?.[0]?.message; if (e) warn("Stock not updated: " + e); } catch (e) { warn("Stock not updated: " + String((e as Error).message).slice(0, 100)); } }
+  }
+  const R = await rules();
+  if (R.publish_all !== false) { const pr = await publishAll(p.id); if (pr.failed.length) warn("Sales channels not set: " + pr.failed.join("; ").slice(0, 200)); }
+  return { id: p.id, handle: p.handle, mode: cur ? "updated" : "created", warns };
 }
 async function listingPush(batchId: number) {
   const t0 = Date.now();
-  const { data: list } = await admin.from("listing_items").select("*").eq("batch_id", batchId).eq("status", "ready").order("id").limit(40);
+  const { data: list } = await admin.from("listing_items").select("*").eq("batch_id", batchId).eq("status", "ready").order("id").limit(30);
   for (const it of list || []) {
     if (Date.now() - t0 > 100000) break;
-    try { const p = await createDraft(it); await admin.from("listing_items").update({ status: "draft", product_id: p.id, handle: p.handle, error: null, updated_at: now() }).eq("id", it.id); }
-    catch (e) { await admin.from("listing_items").update({ status: "failed", error: String((e as Error).message).slice(0, 500), updated_at: now() }).eq("id", it.id); if (/permission|login failed|not connected/i.test(String((e as Error).message))) break; }
+    try {
+      const p = await upsertDraft(it);
+      const issues = [...(it.issues || []), ...p.warns.map((t) => ({ level: "warn", text: t }))];
+      await admin.from("listing_items").update({ status: "draft", product_id: p.id, handle: p.handle, issues, data: { ...it.data, mode: p.mode }, error: null, updated_at: now() }).eq("id", it.id);
+    } catch (e) { await admin.from("listing_items").update({ status: "failed", error: String((e as Error).message).slice(0, 600), updated_at: now() }).eq("id", it.id); if (/permission|login failed|not connected/i.test(String((e as Error).message))) break; }
   }
   const { count } = await admin.from("listing_items").select("id", { count: "exact", head: true }).eq("batch_id", batchId).eq("status", "ready");
-  if (count) { await selfCall({ action: "listing_push", batch_id: batchId }); return; } // more left: continue in a fresh run
+  if (count && Date.now() - t0 > 100000) { await selfCall({ action: "listing_push", batch_id: batchId }); return; } // more left: continue in a fresh run
   const c = await batchCounts(batchId, "done");
+  const { data: done } = await admin.from("listing_items").select("data").eq("batch_id", batchId).eq("status", "draft");
+  const upd = (done || []).filter((x: any) => x.data?.mode === "updated").length;
   const { data: b } = await admin.from("listing_batches").select("name,created_by").eq("id", batchId).single();
   const o = await owners();
-  const msg = `${c.draft || 0} draft${(c.draft || 0) === 1 ? "" : "s"} created in Shopify` + (c.blocked ? `, ${c.blocked} need fixing in the sheet` : "") + (c.failed ? `, ${c.failed} failed` : "") + ". Add images in Shopify and they go live by themselves.";
+  const msg = `${(c.draft || 0) - upd} new draft${(c.draft || 0) - upd === 1 ? "" : "s"}` + (upd ? `, ${upd} existing draft${upd > 1 ? "s" : ""} overwritten` : "") + (c.blocked ? `, ${c.blocked} need fixing in the sheet` : "") + (c.failed ? `, ${c.failed} failed` : "") + ". Add images in Shopify and they go live on all sales channels by themselves.";
   await log("listing", `Sheet "${b?.name || batchId}": ${msg}`, "note", { batch_id: batchId, counts: c });
   await notify([o.listing, b?.created_by], "🛍️ Listing agent: " + (b?.name || "sheet") + " done", msg);
 }
 async function listingWatch() {
   const R = await rules();
   const { data: list } = await admin.from("listing_items").select("id,product_id,title,batch_id").eq("status", "draft").order("updated_at").limit(60);
-  const live: string[] = []; const pub = await onlineStore();
+  const live: string[] = [];
   for (const it of list || []) {
     try {
       const d = await gql(`query($id:ID!){ product(id:$id){ id status media(first:1){ nodes{ id } } } }`, { id: it.product_id });
@@ -271,7 +428,7 @@ async function listingWatch() {
       if (hasImg && R.auto_publish) {
         const u = await gql(`mutation($p:ProductUpdateInput!){ productUpdate(product:$p){ product{ id status } userErrors{ message } } }`, { p: { id: p.id, status: "ACTIVE" } });
         const ue = u.productUpdate?.userErrors || []; if (ue.length) throw new Error(ue[0].message);
-        if (pub) { try { await gql(`mutation($id:ID!,$p:ID!){ publishablePublish(id:$id, input:[{publicationId:$p}]){ userErrors{ message } } }`, { id: p.id, p: pub }); } catch (_) { /* already on the channel */ } }
+        if (R.publish_all !== false) await publishAll(p.id);
         await admin.from("listing_items").update({ status: "live", error: null, updated_at: now() }).eq("id", it.id); live.push(it.title);
       } else await admin.from("listing_items").update({ updated_at: now() }).eq("id", it.id);
     } catch (e) { await admin.from("listing_items").update({ error: String((e as Error).message).slice(0, 300), updated_at: now() }).eq("id", it.id); }
