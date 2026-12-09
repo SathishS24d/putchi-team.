@@ -54,9 +54,9 @@ const S = (props: Record<string, unknown>) => ({ type: "object", additionalPrope
 const str = { type: "string" }, arr = (i: unknown) => ({ type: "array", items: i });
 
 // ---------- Shopify ----------
-async function shopToken(shop: string): Promise<string> {
+async function shopToken(shop: string, fresh = false): Promise<string> {
   const fixed = await secret("shopify_token"); if (fixed) return fixed;
-  const cached = await secret("shopify_access");
+  const cached = fresh ? null : await secret("shopify_access");
   if (cached) { try { const c = JSON.parse(cached); if (c.t && c.exp > Date.now() + 10 * 60000) return c.t; } catch (_) { /* */ } }
   const id = await secret("shopify_client_id"), sec = await secret("shopify_client_secret");
   if (!id || !sec) throw new Error("Shopify not connected");
@@ -68,13 +68,14 @@ async function shopToken(shop: string): Promise<string> {
 }
 async function gql(query: string, variables: Record<string, unknown> = {}) {
   const shop = await setting("shopify_domain"); if (!shop) throw new Error("Shopify not connected");
-  const token = await shopToken(shop);
+  let token = await shopToken(shop); let refreshed = false;
   for (let a = 0; a < 6; a++) {
     const r = await fetch(`https://${shop}/admin/api/2026-07/graphql.json`, { method: "POST", headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": token }, body: JSON.stringify({ query, variables }) });
     if (r.status === 429) { await sleep(1500); continue; }
     const j: any = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error("Shopify API " + r.status + (j?.errors ? ": " + JSON.stringify(j.errors).slice(0, 200) : ""));
-    if (j.errors) { const s = JSON.stringify(j.errors); if (/THROTTLED/i.test(s)) { await sleep(2000); continue; } if (/ACCESS_DENIED|access denied|scope/i.test(s)) throw new Error("Shopify app is missing a permission: " + s.slice(0, 220)); throw new Error("Shopify: " + s.slice(0, 300)); }
+    if (j.errors) { const s = JSON.stringify(j.errors); if (/THROTTLED/i.test(s)) { await sleep(2000); continue; } if (/ACCESS_DENIED|access denied|scope/i.test(s) && !refreshed) { refreshed = true; token = await shopToken(shop, true); continue; } // new permissions need a fresh login
+      if (/ACCESS_DENIED|access denied|scope/i.test(s)) throw new Error("Shopify app is missing a permission: " + s.slice(0, 220)); throw new Error("Shopify: " + s.slice(0, 300)); }
     const th = j.extensions?.cost?.throttleStatus;
     if (th && th.currentlyAvailable < 300) await sleep(Math.ceil((300 - th.currentlyAvailable) / (th.restoreRate || 50)) * 1000);
     return j.data;
@@ -453,7 +454,7 @@ Deno.serve(async (req) => {
       const { data: bt, error } = await admin.from("listing_batches").insert({ name: String(b.name || "Sheet").slice(0, 120), created_by: uid, status: "checking" }).select("id").single();
       if (error) throw new Error(error.message);
       const dry = !!b.dry_run; // dry run = check + copy only, nothing sent to Shopify
-      bg(safe("listing", listingCheck(bt.id, rows).then(() => dry ? batchCounts(bt.id, "checked") : listingPush(bt.id)).catch(async (e) => { await admin.from("listing_batches").update({ status: "failed", error: String((e as Error).message).slice(0, 400), updated_at: now() }).eq("id", bt.id); throw e; })));
+      bg(safe("listing", listingCheck(bt.id, rows).then(async () => { if (dry) await batchCounts(bt.id, "checked"); else await listingPush(bt.id); }).catch(async (e) => { await admin.from("listing_batches").update({ status: "failed", error: String((e as Error).message).slice(0, 400), updated_at: now() }).eq("id", bt.id); throw e; })));
       return J({ ok: true, batch_id: bt.id });
     }
     if (act === "listing_push") { if (!mineOr("listing")) return J({ error: "Not allowed" }, 403); const id = Number(b.batch_id); if (!isCron) await admin.from("listing_items").update({ status: "ready", error: null }).eq("batch_id", id).eq("status", "failed"); await admin.from("listing_batches").update({ status: "uploading" }).eq("id", id); bg(safe("listing", listingPush(id))); return J({ ok: true }); }
