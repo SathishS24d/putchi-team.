@@ -1314,8 +1314,32 @@ html .chat.tchat .who{margin-bottom:2px}
 .av[data-pu]{position:relative;overflow:visible!important}
 .av[data-pu].on:after{content:"";position:absolute;right:-1px;bottom:-1px;width:28%;height:28%;min-width:9px;min-height:9px;max-width:14px;max-height:14px;border-radius:50%;background:#22C55E;box-shadow:0 0 0 2px #fff}
 html .chat.tchat .ch-top .av[data-pu].on:after,html .chat.tchat .ch-stack .av.on:after{box-shadow:0 0 0 2px #0E0E0E}
-html .chat.tchat .ch-top .nm.dm span.online{color:#4ADE80!important;font-weight:600}
+html .chat.tchat .ch-top .nm.dm span{white-space:nowrap!important}html .chat.tchat .ch-top .nm.dm .onl{font-style:normal;color:#4ADE80;font-weight:600}
 html .chat.tchat .ch-r2 .sub .on.none:before{background:#8A8A80}
+
+/* avatar photos: always a clean circle */
+.av{border-radius:50%}
+.av>img{display:block;width:100%!important;height:100%!important;object-fit:cover;border-radius:50%!important;max-width:none!important}
+html .chat.tchat .ch-stack .av,html .chat.tchat .ch-top .av{overflow:visible;flex:none}
+html .chat.tchat .ch-stack .av>img{width:100%!important;height:100%!important}
+/* header always above messages and reactions */
+html .chat.tchat .ch-top{z-index:20!important}
+html .chat.tchat .msgs{position:relative;z-index:1}
+html .chat.tchat .msg .rx{z-index:2}
+html .chat.tchat .ch-r2 .sub{max-width:52%}
+html .chat.tchat .ch-r2 .sub .on,html .chat.tchat .ch-r2 .sub .sx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}
+html .chat.tchat .ch-r2 .sub .on{display:flex}
+/* status */
+.stb{margin-left:6px;font-size:13px;vertical-align:1px}
+.awaybar{margin:0 14px 6px;padding:9px 14px;border-radius:14px;background:rgba(255,248,225,.85);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(245,164,0,.35);font-size:13px;color:#5B4300;flex:none}
+.stin{display:flex;gap:8px;align-items:center}.stin .in{flex:1;margin:0}
+.ste{width:48px;height:48px;border-radius:14px;border:1.5px solid var(--line,#E2E2DA);background:#fff;font-size:24px;cursor:pointer;flex:none}
+.emgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.emgrid button{font-size:26px;height:48px;border:0;background:#F5F5F0;border-radius:12px;cursor:pointer}
+
+html .chat.tchat .ch-top .nm.dm span .ei,.stb .ei,.awaybar .ei{display:inline-flex!important;width:1.15em!important;height:1.15em!important;vertical-align:-.2em;margin:0 2px 0 0}
+html .chat.tchat .ch-top .nm.dm span .ei svg,.stb .ei svg,.awaybar .ei svg{width:100%!important;height:100%!important;display:block}
+
+#stU{display:grid!important;grid-template-columns:repeat(3,1fr);gap:6px;background:transparent!important;padding:0!important}#stU button{border:1.5px solid var(--line,#E2E2DA)!important;border-radius:12px!important;padding:9px 4px!important;white-space:nowrap}#stU button.on{background:#111!important;color:#fff!important;border-color:#111!important}
 </style>
 </head>
 <body>
@@ -1341,7 +1365,7 @@ const SB_URL='https://tnnfzwzwpunjpjqtxpbf.supabase.co';
 const SB_KEY='sb_publishable__XmbW0yR9lx_pmrpoKg8tw_A1JG_iqF';
 const SB_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRubmZ6d3p3cHVuanBqcXR4cGJmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUxNjI2NTksImV4cCI6MjExMDczODY1OX0.BBrKxv7wBJoQwycNQL4nPF0H-_QNyIDkiYWgQMKzhXo';
 const LOGO_URL=SB_URL+'/storage/v1/object/public/web/logo.png';
-const APP_VERSION='13.16';
+const APP_VERSION='13.17';
 const ICON_B64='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';
 const sb=(typeof supabase!=='undefined')&&supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'ptc-team-auth'}});
 const CATS=[['Porter','🚚'],['Tea & Snacks','☕'],['Stationery','✏️'],['Courier','📦'],['Travel','🛺'],['Cleaning','🧹'],['Repairs','🔧'],['Printing','🖨️'],['Groceries','🛒'],['Other','🧾']];
@@ -1638,7 +1662,7 @@ async function signedUrls(paths){
 /* ---------- data ---------- */
 async function q(p){const r=await p;if(r.error)throw r.error;return r.data}
 async function loadPeople(){
-  const rows=await q(sb.from('profiles').select('id,name,phone,role,active,created_at,modules,lang,title,avatar_url,email,address,dob,blood_group,emergency_contact,joined_on,bio_code,last_seen_at').order('name'));
+  const rows=await q(sb.from('profiles').select('id,name,phone,role,active,created_at,modules,lang,title,avatar_url,email,address,dob,blood_group,emergency_contact,joined_on,bio_code,last_seen_at,status_emoji,status_text,status_until').order('name'));
   S.people={};rows.forEach(function(p){S.people[p.id]=p});
   if(isMgr()){try{const pins=await q(sb.from('user_pins').select('*'));S.pins={};pins.forEach(function(x){S.pins[x.user_id]=x.pin})}catch(e){}}
 }
@@ -1662,6 +1686,30 @@ async function loadAll(){
 /* ---------- realtime ---------- */
 let rt=null,chatT=null,infT=null,expT=null,twT=null;
 
+
+/* ---------- my status (out of office, on leave, in a meeting…) ---------- */
+const STATUS_PRESETS=[['🌴','Out of office'],['🏖️','On leave'],['📅','In a meeting'],['🏠','Working from home'],['🚗','On a store / field visit'],['🤒','Sick today'],['⛔','Busy – do not disturb']];
+function statusOf(uid){const p=uid&&S.me&&uid===S.me.id?S.me:S.people[uid];if(!p||!(p.status_text||p.status_emoji))return null;if(p.status_until&&new Date(p.status_until)<new Date())return null;return {e:p.status_emoji||'💬',t:p.status_text||'',u:p.status_until||null}}
+function statusUntilTxt(u){if(!u)return '';const d=new Date(u),day=isoDay(d);return 'until '+(day===today()?ftime(u):day===daysAgo(-1)?'tomorrow':fdate(day))}
+function statusLine(uid){const st=statusOf(uid);return st?st.e+' '+st.t+(st.u?' · '+statusUntilTxt(st.u):''):''}
+function statusBadge(uid){const st=statusOf(uid);return st?'<span class="stb" title="'+esc(statusLine(uid))+'">'+esc(st.e)+'</span>':''}
+function openMyStatus(){const cur=statusOf(S.me.id);let emo=cur?cur.e:'',txt=cur?cur.t:'',until=cur&&cur.u?'keep':'eod';
+  const endOf=function(k){const d=new Date();if(k==='1h')return new Date(Date.now()+3600e3);if(k==='eod'){d.setHours(23,59,0,0);return d}if(k==='tom'){d.setDate(d.getDate()+1);d.setHours(23,59,0,0);return d}if(k==='week'){const n=(7-d.getDay())%7;d.setDate(d.getDate()+n);d.setHours(23,59,0,0);return d}return null};
+  openSheet('<div class="hd"><h2>My status</h2><button class="iconbtn" data-close>'+IC.close+'</button></div><div class="bd"><p class="note" style="margin-top:0">Shows next to your name in chat, so the team knows if you are away.</p>'+
+    '<div class="stin"><button id="stE" class="ste">'+esc(emo||'😊')+'</button><input class="in" id="stT" maxlength="80" placeholder="What’s your status?" value="'+esc(txt)+'"></div>'+
+    '<div class="list" style="margin-top:10px">'+STATUS_PRESETS.map(function(x,i){return '<button class="row" data-stp="'+i+'"><div class="av cat">'+x[0]+'</div><div class="mid"><div class="t">'+x[1]+'</div></div></button>'}).join('')+'</div>'+
+    '<label class="f">Clear after</label><div class="seg" id="stU">'+[['1h','1 hour'],['eod','Today'],['tom','Tomorrow'],['week','This week'],['date','Pick date'],['never','Don’t clear']].map(function(x){return '<button data-u="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'+
+    '<input type="date" class="in" id="stD" style="display:none;margin-top:8px" min="'+today()+'"></div>'+
+    '<div class="ft">'+(cur?'<button class="btn ghost" id="stClr">Clear status</button>':'')+'<button class="btn" id="stGo">Save</button></div>',function(sh,o){
+    const segs=function(){$$('#stU [data-u]',sh).forEach(function(b){b.classList.toggle('on',b.dataset.u===until)});$('#stD',sh).style.display=until==='date'?'':'none'};if(until==='keep')until='never';segs();
+    $$('#stU [data-u]',sh).forEach(function(b){b.onclick=function(){until=b.dataset.u;segs()}});
+    $$('[data-stp]',sh).forEach(function(r){r.onclick=function(){const x=STATUS_PRESETS[+r.dataset.stp];emo=x[0];$('#stE',sh).textContent=emo;$('#stT',sh).value=x[1];if(x[1]==='On leave'||x[1]==='Out of office'){until='date';segs();$('#stD',sh).focus()}}});
+    $('#stE',sh).onclick=function(){const all=['🌴','🏖️','📅','🏠','🚗','🤒','⛔','🎯','☕','✈️','🎉','📦','🛍️','💬'];openSheet('<div class="bd"><div class="emgrid">'+all.map(function(e){return '<button data-em="'+e+'">'+e+'</button>'}).join('')+'</div></div>',function(sh2,o2){$$('[data-em]',sh2).forEach(function(b){b.onclick=function(){emo=b.dataset.em;$('#stE',sh).textContent=emo;o2.close()}})})};
+    const save=async function(e,t,u){try{await q(sb.rpc('set_my_status',{p_emoji:e,p_text:t,p_until:u}));Object.assign(S.me,{status_emoji:e||null,status_text:t||null,status_until:u});if(S.people[S.me.id])Object.assign(S.people[S.me.id],{status_emoji:e||null,status_text:t||null,status_until:u});o.close();toast(t||e?'Status set':'Status cleared');rerender()}catch(err){toast(errMsg(err))}};
+    const clr=$('#stClr',sh);if(clr)clr.onclick=function(){save(null,null,null)};
+    $('#stGo',sh).onclick=function(){const t=$('#stT',sh).value.trim();if(!t&&!emo){toast('Pick or type a status');return}let u=null;
+      if(until==='date'){const v=$('#stD',sh).value;if(!v){toast('Pick the date you are back');return}u=new Date(v+'T23:59:00').toISOString()}else if(until!=='never'){const d=endOf(until);u=d?d.toISOString():null}
+      save(emo||'💬',t,u)}})}
 /* ---------- who's online (realtime presence) + last seen ---------- */
 let presCh=null;S.online=new Set();
 function lastSeenTxt(uid){const p=S.people[uid];const t=p&&p.last_seen_at;if(!t)return '';const d=new Date(t),now=new Date();const mins=Math.round((now-d)/60000);
@@ -1669,8 +1717,8 @@ function lastSeenTxt(uid){const p=S.people[uid];const t=p&&p.last_seen_at;if(!t)
   return 'last seen '+(day===today()?'today':day===daysAgo(1)?'yesterday':fdate(day))+' at '+ftime(t)}
 function applyPresence(){$$('.av[data-pu]').forEach(function(a){a.classList.toggle('on',S.online.has(a.dataset.pu)&&!(S.me&&S.me.id===a.dataset.pu))});
   const st=chatState;if(!st||!st.pg)return;const c=st.c;
-  if(c.kind==='dm'){const el=$('.ch-top .nm.dm span',st.pg);if(el){const on=S.online.has(c.other_id);el.classList.toggle('online',on);el.textContent=on?'Online':(lastSeenTxt(c.other_id)||roleOf(S.people[c.other_id]))}}
-  else{const el=$('.ch-r2 .sub .on',st.pg);if(el){const n=Array.from(S.online).filter(function(u){return u!==S.me.id}).length;const tot=Object.values(S.people||{}).filter(function(x){return x.active!==false}).length;el.textContent=(n?n+' online':'No one else online')+' · '+tot+' people';el.classList.toggle('none',!n)}}}
+  if(c.kind==='dm'){const el=$('.ch-top .nm.dm span',st.pg);if(el){const on=S.online.has(c.other_id);el.classList.toggle('online',on);const sl=statusLine(c.other_id);el.classList.remove('online');el.innerHTML=(sl?esc(sl)+' · ':'')+(on?'<i class="onl">Online</i>':esc(lastSeenTxt(c.other_id)||roleOf(S.people[c.other_id])))}}
+  else{const el=$('.ch-r2 .sub .on',st.pg);if(el){const n=Array.from(S.online).filter(function(u){return u!==S.me.id}).length;const tot=Object.values(S.people||{}).filter(function(x){return x.active!==false}).length;el.textContent=(n?n+' online · ':'')+tot+' people';el.classList.toggle('none',!n)}}}
 function startPresence(){if(!S.me||!sb)return;try{if(presCh)sb.removeChannel(presCh)}catch(e){}
   presCh=sb.channel('team-online',{config:{presence:{key:S.me.id}}});
   presCh.on('presence',{event:'sync'},function(){const st=presCh.presenceState();S.online=new Set(Object.keys(st));applyPresence()});
@@ -4141,7 +4189,7 @@ function chatRow(c){
   const dm=c.kind==='dm';const nm=dm?pname(c.other_id):c.name;
   const drf=getDrafts()[c.id];const prev=c.last_body?(c.last_user===S.me.id?'You: ':(dm?'':pname(c.last_user).split(' ')[0]+': '))+c.last_body:(dm?'Say hi 👋':'No messages yet');
   return '<button class="row" data-chat="'+c.id+'">'+(dm?avatarHTML(c.other_id):'<div class="av hash">#</div>')+
-   '<div class="mid"><div class="t">'+esc(nm)+'</div><div class="s"'+(c.unread&&!drf?' style="color:var(--ink);font-weight:600"':'')+'>'+(drf&&(!S.openChat||S.openChat.id!==c.id)?'<span style="color:#3F6212;font-weight:700">Draft: </span>'+esc(drf.replace(/\s+/g,' ').slice(0,80)):esc(prev))+'</div></div>'+
+   '<div class="mid"><div class="t">'+esc(nm)+(dm?statusBadge(c.other_id):'')+'</div><div class="s"'+(c.unread&&!drf?' style="color:var(--ink);font-weight:600"':'')+'>'+(drf&&(!S.openChat||S.openChat.id!==c.id)?'<span style="color:#3F6212;font-weight:700">Draft: </span>'+esc(drf.replace(/\s+/g,' ').slice(0,80)):esc(prev))+'</div></div>'+
    '<div class="end"><div class="tm">'+fwhen(c.last_at)+'</div>'+(c.unread?'<span class="cnt">'+c.unread+'</span>':'')+'</div></button>';
 }
 function chatListView(){
@@ -4244,7 +4292,8 @@ function openChat(c){
       box.addEventListener('touchend',function(){if(t){clearTimeout(t);t=null}if(el){const go=dx>55,id=Number(el.dataset.mid);el.style.transition='transform .18s';el.style.transform='';const e2=el;setTimeout(function(){e2.style.transition=''},200);el.classList.remove('swp');el=null;if(go)startReply(id)}dx=0},{passive:true});
     })($('#msgs',pg));
     $('#msgs',pg).addEventListener('contextmenu',function(ev){const mm=ev.target.closest('.msg[data-mid]');if(mm){ev.preventDefault();if(Date.now()-(chatState&&chatState.lpAt||0)<1500||('ontouchstart' in window&&!matchMedia('(pointer:fine)').matches))return;msgMenu(Number(mm.dataset.mid),null,{x:ev.clientX,y:ev.clientY})}});
-    applyPresence();await loadMessages(true);loadReads();loadPin();if(window.__readsT)clearInterval(window.__readsT);chatState.rt=window.__readsT=setInterval(function(){if(!document.hidden)loadReads()},15000);
+    applyPresence();if(c.kind==='dm'&&statusOf(c.other_id)){const sb2=document.createElement('div');sb2.className='awaybar';sb2.innerHTML='<b>'+esc(pname(c.other_id).split(' ')[0])+'</b> · '+esc(statusLine(c.other_id));const cp=$('#comp',pg);cp.parentNode.insertBefore(sb2,cp)}
+    await loadMessages(true);loadReads();loadPin();if(window.__readsT)clearInterval(window.__readsT);chatState.rt=window.__readsT=setInterval(function(){if(!document.hidden)loadReads()},15000);
     sb.from('notifications').update({read_at:new Date().toISOString()}).eq('kind','chat').eq('ref',c.id).is('read_at',null).then(function(){S.notifs.forEach(function(n){if(n.kind==='chat'&&n.ref===c.id&&!n.read_at){n.read_at=1;S.notifUnread=Math.max(0,S.notifUnread-1)}})});
     sb.rpc('mark_read',{cid:c.id}).then(function(){loadChats().then(function(){rerender()})});
   });
@@ -4276,7 +4325,7 @@ function msgHTML(m,ctx){
   const first=ctx.user!==m.user_id||!ctx.at||(d-ctx.at)>5*60000;
   const showWho=first&&!mine&&chatState&&chatState.c.kind!=='dm';const grp=!mine&&chatState&&chatState.c.kind!=='dm';
   const atMe=!mine&&m.meta&&((m.meta.mentions||[]).indexOf(S.me.id)>=0||m.meta.all);
-  h+='<div class="msg'+(mine?' mine':'')+(grp?' gav':'')+(isStarred(m.id)?' starred':'')+(atMe?' atme':'')+(first?' first':'')+(m.msg_type==='voice'?' voice':'')+'" data-mid="'+m.id+'" data-uid="'+m.user_id+'">'+(grp&&first?'<span class="msav">'+avatarHTML(m.user_id,30)+'</span>':'')+(m.deleted_at||m.msg_type==='call'?'':'<div class="mact"><button data-ma="rx" title="React">'+MI.smile+'</button></div>')+'<div class="bub'+(m.file_type&&m.file_type.indexOf('image')===0&&['bill','store','eod'].indexOf(m.msg_type)<0?' pic':'')+'">'+(m.deleted_at||m.msg_type==='call'?'':'<button class="mchev" data-ma="more" title="Menu">'+MI.chev+'</button>')+(showWho?'<div class="who" style="color:'+nameColor(m.user_id)+'">'+esc(pname(m.user_id))+'</div>':'')+(m.meta&&m.meta.fwd&&!m.deleted_at?'<div class="fwd">'+MI.fwd+' Forwarded</div>':'')+bubInner(m)+'</div><div class="rx">'+rxHTML(m.id)+'</div></div>';
+  h+='<div class="msg'+(mine?' mine':'')+(grp?' gav':'')+(isStarred(m.id)?' starred':'')+(atMe?' atme':'')+(first?' first':'')+(m.msg_type==='voice'?' voice':'')+'" data-mid="'+m.id+'" data-uid="'+m.user_id+'">'+(grp&&first?'<span class="msav">'+avatarHTML(m.user_id,30)+'</span>':'')+(m.deleted_at||m.msg_type==='call'?'':'<div class="mact"><button data-ma="rx" title="React">'+MI.smile+'</button></div>')+'<div class="bub'+(m.file_type&&m.file_type.indexOf('image')===0&&['bill','store','eod'].indexOf(m.msg_type)<0?' pic':'')+'">'+(m.deleted_at||m.msg_type==='call'?'':'<button class="mchev" data-ma="more" title="Menu">'+MI.chev+'</button>')+(showWho?'<div class="who" style="color:'+nameColor(m.user_id)+'">'+esc(pname(m.user_id))+statusBadge(m.user_id)+'</div>':'')+(m.meta&&m.meta.fwd&&!m.deleted_at?'<div class="fwd">'+MI.fwd+' Forwarded</div>':'')+bubInner(m)+'</div><div class="rx">'+rxHTML(m.id)+'</div></div>';
   ctx.day=day;ctx.user=m.user_id;ctx.at=d;return h;
 }
 function callLabel(m){const b=String(m.body||'');
@@ -5673,7 +5722,7 @@ function openEmployee(id){
 function openMore(){
   const mgr=isMgr();
   openPage('page','<div class="top"><button class="iconbtn" data-back>'+IC.back+'</button><div class="brand"><div class="txt" style="font-size:18px">Profile & settings</div></div></div><main>'+
-   '<div class="list"><button class="row" id="mProf">'+avatarHTML(S.me.id,50)+'<div class="mid"><div class="t">'+esc(S.me.name)+'</div><div class="s">'+esc(S.me.title||roleLabel(S.me.role))+' · '+esc(S.me.phone)+'</div></div><div class="end" style="color:var(--brand);font-weight:700;font-size:13px">Edit ›</div></button><button class="row" id="mNotif"><div class="av cat">🔔</div><div class="mid"><div class="t">Notifications & sound</div><div class="s">'+esc((SOUNDS.find(function(x){return x[0]===(S.me.notif_sound||'s1')})||['',''])[1])+(HAS_NATIVE?'':S.pushOn?' · phone alerts on':' · phone alerts off')+'</div></div></button></div>'+
+   '<div class="list"><button class="row" id="mProf">'+avatarHTML(S.me.id,50)+'<div class="mid"><div class="t">'+esc(S.me.name)+'</div><div class="s">'+esc(S.me.title||roleLabel(S.me.role))+' · '+esc(S.me.phone)+'</div></div><div class="end" style="color:var(--brand);font-weight:700;font-size:13px">Edit ›</div></button><button class="row" id="mStat"><div class="av cat">'+(statusOf(S.me.id)?esc(statusOf(S.me.id).e):'🟢')+'</div><div class="mid"><div class="t">My status</div><div class="s">'+(statusOf(S.me.id)?esc(statusLine(S.me.id)):'Available · set out of office, on leave, in a meeting…')+'</div></div></button><button class="row" id="mNotif"><div class="av cat">🔔</div><div class="mid"><div class="t">Notifications & sound</div><div class="s">'+esc((SOUNDS.find(function(x){return x[0]===(S.me.notif_sound||'s1')})||['',''])[1])+(HAS_NATIVE?'':S.pushOn?' · phone alerts on':' · phone alerts off')+'</div></div></button></div>'+
    (mgr?'<h3 class="sec">Team</h3><div class="list"><button class="row" id="mTeam"><div class="av cat">👥</div><div class="mid"><div class="t">Team members</div><div class="s">'+Object.keys(S.people).length+' people · add, edit PINs, roles</div></div></button>'+
      '<button class="row" id="mMeta"><div class="av cat">📈</div><div class="mid"><div class="t">Meta Ads connection</div><div class="s">'+(S.metaOn?'Connected':'Not connected')+'</div></div></button>'+
      '<button class="row" id="mTurn"><div class="av cat">📞</div><div class="mid"><div class="t">Call server (voice calls)</div><div class="s">'+(setting('turn_urls','')?'Custom server set':'Using free public server')+' · test calls</div></div></button></div>'+
@@ -5691,7 +5740,7 @@ function openMore(){
     const b=function(id,fn){const el=$('#'+id,pg);if(el)el.onclick=fn};
     b('sPush',async function(){if(S.pushOn){toast('Already on');return}try{await enablePush();toast('Notifications turned on');o.close()}catch(e){toast(errMsg(e))}});
     b('sBat',function(){o.close();batterySheet()});
-    b('mProf',function(){o.close();openMyProfile()});b('mNotif',function(){o.close();openMyProfile()});
+    b('mProf',function(){o.close();openMyProfile()});b('mStat',function(){o.close();openMyStatus()});b('mNotif',function(){o.close();openMyProfile()});
     b('mTeam',openTeam);b('mMeta',openMetaSettings);b('mTurn',openTurnSettings);b('sOut',logout);
     b('sInstall',function(){openSheet('<div class="hd"><h2>Install on iPhone</h2><button class="iconbtn" data-close>'+IC.close+'</button></div><div class="bd" style="line-height:1.7;font-size:14.5px">1. Open this page in <b>Safari</b><br>2. Tap the <b>Share</b> button (square with arrow)<br>3. Scroll and tap <b>Add to Home Screen</b><br>4. Tap <b>Add</b> — the Putchi Team icon appears on your home screen</div>')});
     b('sLogo',async function(){const img=await pickImage('gallery','logo');if(!img)return;toast('Uploading logo…');
@@ -9759,7 +9808,7 @@ async function pzLoadCfg(force){
   if(PZ.cfg&&!force)return PZ.cfg;
   const R=await Promise.all([q(sb.from('pos_settings').select('*')),q(sb.from('pos_locations').select('*').order('id')),q(sb.from('pos_registers').select('*').order('id')),q(sb.from('pos_tenders').select('*').order('sort')),
     q(sb.from('pos_series').select('*').order('id')),q(sb.from('pos_categories').select('*').order('name')),q(sb.from('pos_loyalty').select('*').order('id')),q(sb.from('pos_register_profiles').select('*').order('id')),
-    pzRpc('pos_role'),pzRpc('pos_my_access'),q(sb.from('profiles').select('id,name,role,title,avatar_url,active,last_seen_at').order('name')),q(sb.from('pos_conflicts').select('id',{count:'exact',head:false}).eq('status','open'))]);
+    pzRpc('pos_role'),pzRpc('pos_my_access'),q(sb.from('profiles').select('id,name,role,title,avatar_url,active,last_seen_at,status_emoji,status_text,status_until').order('name')),q(sb.from('pos_conflicts').select('id',{count:'exact',head:false}).eq('status','open'))]);
   const st={};(R[0]||[]).forEach(function(r){st[r.key]=r.value});
   PZ.cfg={st:st,prefs:st.prefs||{},org:st.org||{},taxes:st.taxes||[],pdf:st.pdf||{},roles:st.roles||[],terms:st.payment_terms||[],locs:R[1]||[],regs:R[2]||[],tens:R[3]||[],ser:R[4]||[],cats:R[5]||[],loy:R[6]||[],profs:R[7]||[],role:R[8],sids:[],acc:R[9]||null,people:R[10]||[],conflicts:(R[11]||[]).length};
   return PZ.cfg}
