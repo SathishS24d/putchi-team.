@@ -380,8 +380,18 @@ async function upsertDraft(it: any) {
     try { const value = await mfValue(def, m.value, warn); if (value != null) mfs.push({ namespace: m.ns, key: m.key, type: def.type, value }); } catch (e) { warn(`${k}: ${String((e as Error).message).slice(0, 80)}`); }
   }
   if (mfs.length) input.metafields = mfs;
-  const r = await gql(`mutation($input:ProductSetInput!,$id:ProductSetIdentifiers){ productSet(input:$input, identifier:$id, synchronous:true){ product{ id handle variants(first:250){ nodes{ sku inventoryItem{ id } } } } userErrors{ field message } } }`, { input, id: cur ? { id: cur.id } : null });
-  const ue = r.productSet?.userErrors || []; if (ue.length) throw new Error(ue.map((x: any) => (x.field || []).join(".") + " " + x.message).join("; ").slice(0, 500));
+  const M = `mutation($input:ProductSetInput!,$id:ProductSetIdentifiers){ productSet(input:$input, identifier:$id, synchronous:true){ product{ id handle variants(first:250){ nodes{ sku inventoryItem{ id } } } } userErrors{ field message } } }`;
+  let r = await gql(M, { input, id: cur ? { id: cur.id } : null });
+  let ue = r.productSet?.userErrors || [];
+  // A bad metafield value should not block the whole product: drop those metafields, retry once, and report them
+  const badMf = ue.filter((x: any) => (x.field || [])[1] === "metafields" || (x.field || [])[0] === "metafields").map((x: any) => ({ i: Number((x.field || []).find((f: string) => /^\d+$/.test(f))), msg: x.message }));
+  if (ue.length && badMf.length === ue.length && input.metafields) {
+    const drop = new Set(badMf.map((b: any) => b.i));
+    badMf.forEach((b: any) => { const m = input.metafields[b.i]; if (m) warn(`Metafield ${m.namespace}.${m.key} skipped: ${b.msg}`); });
+    input.metafields = input.metafields.filter((_: any, i: number) => !drop.has(i));
+    r = await gql(M, { input, id: cur ? { id: cur.id } : null }); ue = r.productSet?.userErrors || [];
+  }
+  if (ue.length) throw new Error(ue.map((x: any) => (x.field || []).join(".") + " " + x.message).join("; ").slice(0, 500));
   const p = r.productSet.product;
   // stock for variants that already existed in the draft
   if (cur) {
