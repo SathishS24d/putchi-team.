@@ -551,6 +551,12 @@ async function decide(id: number, approve: boolean, uid: string, isMgr: boolean,
   if (!isMgr && a.owner !== uid) throw new Error("Only the owner or a founder can decide this");
   if (a.status !== "pending") throw new Error("Already " + a.status);
   if (!approve) { await admin.from("agent_actions").update({ status: "rejected", decided_by: uid, decided_at: now(), result: note ? { note } : null, updated_at: now() }).eq("id", id); return { status: "rejected" }; }
+  // actions from the cloud agents (prices, products, offers, themes…) are carried out by that agent on its next run
+  if (!["meta_pause", "meta_budget", "reorder"].includes(a.kind)) {
+    await admin.from("agent_actions").update({ status: "approved", decided_by: uid, decided_at: now(), result: note ? { note } : null, error: null, updated_at: now() }).eq("id", id);
+    await log(a.agent, "Approved, the agent will do it on its next run: " + a.title);
+    return { status: "approved" };
+  }
   await admin.from("agent_actions").update({ status: "running", decided_by: uid, decided_at: now(), updated_at: now() }).eq("id", id);
   try { const result = await execute(a, uid); await admin.from("agent_actions").update({ status: "done", result, error: null, updated_at: now() }).eq("id", id); await log(a.agent, "Done after approval: " + a.title); return { status: "done", result }; }
   catch (e) { const msg = String((e as Error).message).slice(0, 400); await admin.from("agent_actions").update({ status: "failed", error: msg, updated_at: now() }).eq("id", id); return { status: "failed", error: msg }; }
