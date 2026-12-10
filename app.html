@@ -8339,7 +8339,7 @@ function agApprovalsHTML(pend){
   return h}
 function agApvRow(a){const mine=isMgr()||a.owner===S.me.id;
   return '<div class="apv" data-apv="'+a.id+'"><div class="apv-main"><div class="apv-t">'+esc(a.title)+'</div><div class="apv-meta">'+fwhenShort(a.created_at)+' ago'+(a.owner&&isMgr()?' · for '+esc(agName(a.owner)):'')+'</div>'+
-    (a.detail?'<div class="apv-d">'+esc(a.detail)+'</div><button class="apv-rm" data-apvx="'+a.id+'">Read more</button>':'')+
+    (a.detail?'<div class="apv-d">'+esc(a.detail)+'</div>'+(String(a.detail).length>140?'<button class="apv-rm" data-apvx="'+a.id+'">Read more</button>':''):'')+
     (a.error?'<div class="apv-err">⚠️ '+esc(a.error)+'</div>':'')+'</div>'+
     (mine?'<div class="apv-btns"><button class="apv-ok" data-agok="'+a.id+'">Approve</button><button class="apv-no" data-agno="'+a.id+'">Reject</button></div>':'')+'</div>'}
 function agentsView(){
