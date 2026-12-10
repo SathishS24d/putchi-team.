@@ -1,0 +1,4 @@
+-- notif_chat_summary(uid, latest_id): "💬 N new messages from A, B and N others" (used by device broadcast + push-send)
+-- trg_device_broadcast: chat notifications carry the combined title/body and group 'chat'
+-- push-send edge function: chat pushes use tag 'chat' + renotify so the phone shows ONE updating notification
+-- (see live definitions; applied 2026-12-10)

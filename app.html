@@ -257,6 +257,19 @@ textarea.in{min-height:84px;resize:vertical}
 #liveClock small{font-size:16px;opacity:.75;font-weight:600}
 .bub .ed{font-size:10px;color:var(--muted);margin-right:4px}
 .bell-c{position:absolute;top:-4px;right:-4px;background:var(--bad);color:#fff;font-size:10px;font-weight:800;border-radius:10px;padding:1px 5px;line-height:15px;min-width:17px;text-align:center}
+.na-main{max-width:720px;margin:0 auto}.na-chips{display:flex;gap:8px;padding:4px 16px 6px}
+.na-chip{border:1px solid var(--line,#E4DED3);background:var(--card,#fff);border-radius:999px;padding:7px 16px;font-weight:600;font-size:13.5px;color:var(--ink);font-family:inherit}.na-chip.on{background:var(--ink,#1F2A24);color:#fff;border-color:transparent}
+.na-sec{font-size:17px;font-weight:700;margin:18px 16px 6px;letter-spacing:-.2px}
+.na-list{display:flex;flex-direction:column}
+.na-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;padding:10px 16px;font-family:inherit;color:inherit;cursor:pointer;border-radius:14px}
+.na-row:active{background:rgba(0,0,0,.04)}.na-row.un{background:rgba(19,104,90,.05)}
+.na-ic{flex:0 0 48px;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px}
+.na-stack{position:relative;flex:0 0 52px;width:52px;height:52px}.na-stack.one .na-av{width:50px;height:50px;inset:1px}
+.na-av{position:absolute;width:38px;height:38px;border-radius:50%;overflow:hidden;background:#F2C6CE;color:#2F4630;display:flex;align-items:center;justify-content:center;font-size:13px;border:2px solid var(--bg,#fff)}
+.na-av img{width:100%;height:100%;object-fit:cover}.na-av.back{top:0;left:0}.na-av.front{bottom:0;right:0;background:#CFE3DA}
+.na-txt{flex:1;min-width:0;font-size:14.5px;line-height:1.38;color:var(--ink,#1F2A24)}.na-txt b{font-weight:650}
+.na-prev{color:var(--muted)}.na-more{color:var(--muted);font-weight:600}.na-tm{color:var(--muted);white-space:nowrap;margin-left:2px}
+.na-dot{flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:#2557D6}
 .nbanner{position:fixed;left:10px;right:10px;top:calc(var(--st) + 8px);z-index:98;background:rgba(28,27,25,.96);color:#fff;border-radius:18px;padding:12px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 12px 30px rgba(0,0,0,.25);transform:translateY(-140%);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
 .nbanner.show{transform:none}
 .nbanner b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -6542,7 +6555,7 @@ function bindTailor(){
 const VAPID_PUBLIC='BPDwHqgm_T7j25HV6QYEwEyOCiJgsV3_or1zJLz5HZZUnjCCPUdZrHuJw5L5Ydn4E9Qi7-BZKDKWA8_gLpXxV_o';
 Object.assign(S,{notifs:[],notifUnread:0,pushOn:false});
 async function loadNotifs(){
-  S.notifs=await q(sb.from('notifications').select('*').order('id',{ascending:false}).limit(60));
+  S.notifs=await q(sb.from('notifications').select('*').gte('created_at',new Date(Date.now()-30*864e5).toISOString()).order('id',{ascending:false}).limit(400));
   S.notifUnread=S.notifs.filter(function(n){return !n.read_at}).length;
   if(HAS_NATIVE&&Native.markSeen&&S.notifs[0])Native.markSeen(String(S.notifs[0].id));
 }
@@ -6555,7 +6568,7 @@ function onNotif(n){
   else{S.notifUnread++;
     const bg=document.hidden||(HAS_NATIVE&&Native.isForeground&&!Native.isForeground());
     const snd=(S.me&&S.me.notif_sound)||'s1';
-    if(bg){if(HAS_NATIVE&&Native.notify)Native.notify(String(n.id),n.title,n.body||'',n.kind||'',n.ref||'');else if(window.DesktopApp)DesktopApp.notify(n.title,n.body||'',JSON.stringify({id:n.id,kind:n.kind,ref:n.ref}),snd==='off');else if(n.kind!=='call'&&snd!=='off')playSound(snd)}
+    if(bg){const cs=n.kind==='chat'?chatSummary(n):null;if(HAS_NATIVE&&Native.notify){if(cs)Native.notify('2000000000',cs.title,cs.body,'chat','');else Native.notify(String(n.id),n.title,n.body||'',n.kind||'',n.ref||'')}else if(window.DesktopApp)DesktopApp.notify(cs?cs.title:n.title,cs?cs.body:(n.body||''),JSON.stringify({id:cs?'chat':n.id,kind:n.kind,ref:cs?'':n.ref}),snd==='off');else if(n.kind!=='call'&&snd!=='off')playSound(snd)}
     else if(n.kind!=='call')showBanner(n);}
   if(HAS_NATIVE&&Native.markSeen)Native.markSeen(String(n.id));
   const b=$('#btnBell');if(b)b.outerHTML=bellHTML(),bindBell();
@@ -6571,17 +6584,48 @@ function showBanner(n){
   el.onclick=function(){el.remove();openNotifTarget(n)};
   clearTimeout(banT);banT=setTimeout(function(){el.classList.remove('show');setTimeout(function(){el.remove()},300)},5000);
 }
-function notifIcon(k){return {call:'📞',chat:'💬',leave:'🌴',att:'🕘',inf:'⭐',exp:'🧾',tailor:'🧵',hol:'🎉'}[k]||'🔔'}
+function notifIcon(k){return {store:'🏪',wa:'🟢',eod:'📝',aiteam:'🤖',social:'📸',sales:'📈',call:'📞',chat:'💬',leave:'🌴',att:'🕘',inf:'⭐',exp:'🧾',tailor:'🧵',hol:'🎉'}[k]||'🔔'}
 function bindBell(){const b=$('#btnBell');if(b)b.onclick=openNotifs}
+function notifSender(n){return String(n.title||'').replace(/^.* · /,'').replace(/^[^\p{L}\p{N}]+/u,'').trim()}
+function chatSummary(n){const u=S.notifs.filter(function(x){return x.kind==='chat'&&!x.read_at&&Date.now()-new Date(x.created_at)<864e5});
+  if(u.length<=1)return {title:n.title,body:n.body||''};const ss=[];u.forEach(function(x){const p=notifSender(x);if(p&&ss.indexOf(p)<0)ss.push(p)});
+  return {title:'💬 '+u.length+' new messages from '+(ss.length<=2?ss.join(', '):ss.slice(0,2).join(', ')+' and '+(ss.length-2)+(ss.length===3?' other':' others')),body:notifSender(n)+': '+String(n.body||'').slice(0,120)}}
+function notifPersonAv(name){const pp=peopleList?peopleList():[];const p=pp.find(function(x){return x.name&&name&&x.name.toLowerCase()===name.toLowerCase()})||pp.find(function(x){return x.name&&name&&name.toLowerCase().indexOf(x.name.toLowerCase().split(' ')[0])===0});return p||null}
+const NOTIF_TINT={chat:['#E8F3EF','#13685A'],call:['#E9F0FF','#2557D6'],leave:['#FFF4E0','#B46A00'],att:['#EEF2F6','#475467'],inf:['#FBEAF0','#C0306A'],exp:['#FFF1E6','#C2410C'],tailor:['#F3EEFB','#6D28D9'],hol:['#FFF6D6','#A16207'],store:['#E8F3EF','#13685A'],wa:['#E7F8EE','#128C4A'],eod:['#EEF2F6','#475467'],aiteam:['#F3EEFB','#6D28D9'],social:['#FBEAF0','#C0306A'],sales:['#E9F0FF','#2557D6']};
+function notifGroups(list){
+  const now=new Date();const d0=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+  const sec=function(t){t=new Date(t).getTime();return t>=d0?'Today':t>=d0-864e5?'Yesterday':t>=d0-7*864e5?'Last 7 days':'Last 30 days'};
+  const out=[];const by={};
+  list.forEach(function(n){const sn=sec(n.created_at);const key=sn+'|'+(n.kind==='chat'?'chat':(n.kind||'')+'|'+(n.ref||n.id)+'|'+(n.kind==='call'?n.id:''));
+    let g=by[key];if(!g){g=by[key]={sec:sn,key:key,kind:n.kind,items:[]};out.push(g)}g.items.push(n)});
+  return out}
+function notifRowHTML(g){const n=g.items[0];const cnt=g.items.length;const unread=g.items.some(function(x){return !x.read_at});
+  const tint=NOTIF_TINT[g.kind]||['#F2F4F7','#475467'];
+  const ppl=[];g.items.forEach(function(x){const p=notifSender(x);if(p&&ppl.indexOf(p)<0)ppl.push(p)});
+  let av='';const mk=function(name,cls){const p=notifPersonAv(name);return '<span class="na-av '+(cls||'')+'">'+(p&&p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="">':'<b>'+esc(initials(name||'?'))+'</b>')+'</span>'};
+  if(g.kind==='chat')av=ppl.length>1?'<div class="na-stack">'+mk(ppl[1],'back')+mk(ppl[0],'front')+'</div>':'<div class="na-stack one">'+mk(ppl[0]||'')+'</div>';
+  else av='<div class="na-ic" style="background:'+tint[0]+';color:'+tint[1]+'">'+notifIcon(g.kind)+'</div>';
+  let txt;
+  if(g.kind==='chat'){const who=ppl.length<=2?ppl.map(esc).map(function(x){return '<b>'+x+'</b>'}).join(' and '):'<b>'+esc(ppl[0])+'</b>, <b>'+esc(ppl[1])+'</b> and '+(ppl.length-2)+(ppl.length===3?' other':' others');
+    txt=cnt>1?who+' sent '+cnt+' messages. <span class="na-prev">'+esc(notifSender(n))+': '+esc(String(n.body||'').replace(/\s+/g,' ').slice(0,80))+'</span>':'<b>'+esc(n.title)+'</b> '+esc(String(n.body||'').replace(/\s+/g,' ').slice(0,110))}
+  else txt='<b>'+esc(n.title)+'</b>'+(n.body?' '+esc(String(n.body).replace(/\s+/g,' ').slice(0,110)):'')+(cnt>1?' <span class="na-more">+'+(cnt-1)+' more</span>':'');
+  return '<button class="na-row'+(unread?' un':'')+'" data-ng="'+esc(g.key)+'">'+av+'<div class="na-txt">'+txt+' <span class="na-tm">'+fwhenShort(n.created_at)+'</span></div>'+(unread?'<span class="na-dot"></span>':'')+'</button>'}
+function fwhenShort(t){const s=(Date.now()-new Date(t))/1000;if(s<60)return 'now';if(s<3600)return Math.floor(s/60)+'m';if(s<86400)return Math.floor(s/3600)+'h';if(s<7*86400)return Math.floor(s/86400)+'d';return Math.floor(s/(7*86400))+'w'}
 function openNotifs(){
   openPage('page','',function(pg,o){
+    let filt='all';
     const draw=function(){
-      pg.innerHTML='<div class="top"><button class="iconbtn" data-bk>'+IC.back+'</button><div class="brand"><div class="txt" style="font-size:18px">Notifications</div></div></div><main>'+
+      const list=S.notifs.filter(function(n){return filt==='all'||(filt==='msg'?n.kind==='chat':n.kind!=='chat')});
+      const gs=notifGroups(list);let html='',last='';
+      gs.forEach(function(g){if(g.sec!==last){html+='<h3 class="na-sec">'+g.sec+'</h3>';last=g.sec}html+=notifRowHTML(g)});
+      pg.innerHTML='<div class="top"><button class="iconbtn" data-bk>'+IC.back+'</button><div class="brand"><div class="txt" style="font-size:20px;font-weight:700">Notifications</div></div></div><main class="na-main">'+
        (pushStatusHTML())+
-       (S.notifs.length?'<div class="list fade">'+S.notifs.map(function(n){return '<button class="row" data-nid="'+n.id+'" style="'+(n.read_at?'':'background:#F3FAF8')+'"><div class="av cat">'+notifIcon(n.kind)+'</div><div class="mid"><div class="t" style="'+(n.read_at?'font-weight:500':'')+'">'+esc(n.title)+'</div><div class="s">'+esc(n.body||'')+'</div></div><div class="end"><div class="tm">'+fwhen(n.created_at)+'</div>'+(n.read_at?'':'<span class="cnt" style="min-width:10px;height:10px;padding:0;margin-top:6px"></span>')+'</div></button>'}).join('')+'</div>'
-        :'<div class="list"><div class="empty"><span class="e">🔔</span>No notifications yet</div></div>')+'</main>';
+       '<div class="na-chips">'+[['all','All'],['msg','Messages'],['other','Updates']].map(function(x){return '<button class="na-chip'+(filt===x[0]?' on':'')+'" data-nf="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'+
+       (gs.length?'<div class="na-list fade">'+html+'</div>':'<div class="list"><div class="empty"><span class="e">🔔</span>You\'re all caught up</div></div>')+'</main>';
       $('[data-bk]',pg).onclick=function(){o.close()};
-      $$('[data-nid]',pg).forEach(function(r){r.onclick=function(){const n=S.notifs.find(function(x){return String(x.id)===r.dataset.nid});o.close();if(n)openNotifTarget(n)}});
+      $$('[data-nf]',pg).forEach(function(b){b.onclick=function(){filt=b.dataset.nf;draw()}});
+      $$('[data-ng]',pg).forEach(function(r){r.onclick=function(){const g=gs.find(function(x){return x.key===r.dataset.ng});if(!g)return;o.close();
+        if(g.kind==='chat'){const refs=[];g.items.forEach(function(x){if(refs.indexOf(x.ref)<0)refs.push(x.ref)});openNotifTarget(refs.length===1?g.items[0]:{kind:'chat',ref:''})}else openNotifTarget(g.items[0])}});
       const pe=$('#pushOn',pg);if(pe)pe.onclick=async function(){pe.disabled=true;try{await enablePush();toast('Notifications turned on');draw()}catch(e){toast(errMsg(e));pe.disabled=false}};
     };
     draw();
