@@ -40,14 +40,14 @@ const ascii = (s: string) => s.replace(/[^\x20-\x7E]/g, (ch) => ({ "₹": "Rs.",
 async function makePdf(org: string, title: string, from: string, to: string, cols: Col[], rows: Record<string, unknown>[]) {
   const pdf = await PDFDocument.create(); const font = await pdf.embedFont(StandardFonts.Helvetica); const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const W = 842, H = 595, M = 30, fs = cols.length > 9 ? 7 : 8.5, rh = fs + 7;
-  const widths = cols.map((c) => Math.max(bold.widthOfTextAtSize(ascii(c[1].toUpperCase()), fs - 1), ...rows.slice(0, 300).map((r) => font.widthOfTextAtSize(ascii(cell(c, r[c[0]])), fs))) + 10);
+  const widths = cols.map((c) => Math.max(bold.widthOfTextAtSize(ascii(c[1].toUpperCase()), fs - 1) + 4, ...rows.slice(0, 300).map((r) => font.widthOfTextAtSize(ascii(cell(c, r[c[0]])), fs))) + 10);
   const scale = Math.min(1, (W - 2 * M) / widths.reduce((a, b) => a + b, 0)); const cw = widths.map((w) => w * scale);
   const tot: Record<string, number> = {}; cols.forEach((c) => { if (sumable(c)) tot[c[0]] = rows.reduce((a, r) => a + (Number(r[c[0]]) || 0), 0); });
   let page = pdf.addPage([W, H]); let y = H - M;
   const center = (t: string, size: number, f = font, col = rgb(0.2, 0.2, 0.2)) => { const w = f.widthOfTextAtSize(t, size); page.drawText(t, { x: (W - w) / 2, y, size, font: f, color: col }); y -= size + 6; };
-  const fit = (t: string, w: number, f: typeof font) => { t = ascii(t); while (t.length > 1 && f.widthOfTextAtSize(t, fs) > w - 6) t = t.slice(0, -2) + "…".replace("…", "."); return t; };
+  const fit = (t: string, w: number, f: typeof font, sz = fs) => { t = ascii(t); while (t.length > 1 && f.widthOfTextAtSize(t, sz) > w - 6) t = t.slice(0, -2) + "."; return t; };
   const header = () => { let x = M; page.drawRectangle({ x: M, y: y - 4, width: W - 2 * M, height: rh, color: rgb(0.95, 0.96, 0.97) });
-    cols.forEach((c, i) => { const t = fit(c[1].toUpperCase(), cw[i], bold); const tw = bold.widthOfTextAtSize(t, fs - 1); page.drawText(t, { x: isNum(c) ? x + cw[i] - tw - 4 : x + 4, y, size: fs - 1, font: bold, color: rgb(0.4, 0.4, 0.45) }); x += cw[i]; }); y -= rh; };
+    cols.forEach((c, i) => { const t = fit(c[1].toUpperCase(), cw[i], bold, fs - 1); const tw = bold.widthOfTextAtSize(t, fs - 1); page.drawText(t, { x: isNum(c) ? x + cw[i] - tw - 4 : x + 4, y, size: fs - 1, font: bold, color: rgb(0.4, 0.4, 0.45) }); x += cw[i]; }); y -= rh; };
   const line = (r: Record<string, unknown> | null, isTot = false) => {
     if (y < M + rh) { page = pdf.addPage([W, H]); y = H - M; header(); }
     let x = M; cols.forEach((c, i) => { const raw = isTot ? (i === 0 ? "Total" : tot[c[0]] != null ? cell(c, tot[c[0]]) : "") : cell(c, r![c[0]]); const f = isTot ? bold : font; const t = fit(raw, cw[i], f); const tw = f.widthOfTextAtSize(t, fs);
