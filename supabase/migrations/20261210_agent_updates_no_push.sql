@@ -1,0 +1,2 @@
+-- agent updates (notifications.kind='aiteam') are shown inside AI Team → Agents; no phone push / device broadcast for them
+-- trg_push and trg_device_broadcast return early when new.kind = 'aiteam' (see live definitions)
