@@ -32,7 +32,9 @@ $$;
 -- why one run failed (null = fine). New runs send results.failed ('' when fine).
 create or replace function public.agent_failure(p_agent text, p_actions jsonb, p_results jsonb, p_errors jsonb) returns text language sql stable security definer set search_path to 'public' as $$
   select left(case
-    when p_results ? 'failed' then nullif(btrim(coalesce(p_results->>'failed','')),'')
+    when p_results ? 'failed' then case -- only a real sentence counts; 0, false, none, [] mean "no failure"
+      when jsonb_typeof(p_results->'failed')='string' and btrim(p_results->>'failed') ~ '[[:alpha:]]{3}' and btrim(p_results->>'failed') !~* '^(none|null|nil|false|n/?a|no|nothing|no (failures?|errors?|problems?|issues?))\.?$' then btrim(p_results->>'failed')
+      when jsonb_typeof(p_results->'failed')='array' then (select x from unnest(agent_json_lines(p_results->'failed')) x where x ~ '[[:alpha:]]{3}' limit 1) end
     when cardinality(agent_changes(p_actions,p_results)) > 0 then null
     else (select x from unnest(agent_json_lines(p_errors)) x
           where x !~* 'not needed'
